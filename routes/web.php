@@ -104,7 +104,7 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
         Route::post('/', [CharactersController::class, 'createCharacter'])->name('create-character.create-character');
         Route::get('/get-professions/{race}', [CharactersController::class, 'getRaceProfessions'])->name('create-character.get-race-professions');
         Route::get('/get-rolled-profession', [CharactersController::class, 'getRolledProfession'])->name('create-character.get-rolled-profession');
-        Route::get('/get-races', [CharactersController::class, 'getRaces'])->name('create-character.get-rolled-profession');
+        Route::get('/get-races', [CharactersController::class, 'getRaces'])->name('create-character.get-races');
     });
 
     Route::group(['prefix' => 'session'], function () {
