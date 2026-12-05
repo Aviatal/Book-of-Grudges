@@ -40,6 +40,17 @@ return [
             'report' => false,
         ],
 
+        // Pliki wgrywane przez użytkowników (tokeny, assety) na serwerze, poza katalogiem kodu.
+        // Dostępne pod /media dzięki dowiązaniu z `php artisan storage:link`.
+        'media_local' => [
+            'driver' => 'local',
+            'root' => storage_path('app/media'),
+            'url' => rtrim(env('APP_URL', ''), '/') . '/media',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => public_path(),
@@ -77,6 +88,7 @@ return [
 
     'links' => [
         public_path('storage') => storage_path('app/public'),
+        public_path('media') => storage_path('app/media'),
     ],
 
 ];
