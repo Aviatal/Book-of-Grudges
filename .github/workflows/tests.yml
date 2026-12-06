@@ -69,4 +69,14 @@ jobs:
           php artisan key:generate
 
       - name: Run tests
-        run: ./vendor/bin/phpunit
+        run: |
+          set -o pipefail
+          ./vendor/bin/phpunit --no-progress 2>&1 | tee phpunit.out
+
+      # Przy porażce wypisz początek wyniku jako adnotację, żeby przyczyna była widoczna
+      # na stronie podsumowania bez otwierania pełnego logu.
+      - name: Annotate failures
+        if: failure()
+        run: |
+          msg=$(grep -vE '^\s*$' phpunit.out | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=PHPUnit::${msg:0:3500}"
