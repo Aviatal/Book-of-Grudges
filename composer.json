@@ -13,7 +13,7 @@
         "laravel/reverb": "^1.0",
         "laravel/tinker": "^3.0",
         "laravel/ui": "^4.6",
-        "league/flysystem-aws-s3-v3": "3.0",
+        "league/flysystem-aws-s3-v3": "3.35.3",
         "resend/resend-php": "^1.15",
         "staudenmeir/eloquent-has-many-deep": "^1.22"
     },
