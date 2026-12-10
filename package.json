@@ -22,7 +22,7 @@
     "dependencies": {
         "@3d-dice/dice-box": "^1.1.4",
         "@laravel/echo-vue": "^2.2.6",
-        "@vitejs/plugin-vue": "^5.2.1",
+        "@vitejs/plugin-vue": "^6.1.1",
         "konva": "^10.2.3",
         "mitt": "^3.0.1",
         "sweetalert2": "^11.6.13",
