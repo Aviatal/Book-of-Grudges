@@ -201,9 +201,14 @@ const rollDice = (sides: number) => {
     flex-direction: column;
     /* Wcześniej sztywne 260px robiło listę umiejętności ciasną i trudną do klikania —
        zwłaszcza gdy cechy zawijały się na kilka linii i zjadały resztę miejsca. */
-    max-height: min(58vh, 460px);
+    max-height: min(45vh, 460px);
     min-height: 0;
+    flex: 0 1 auto;
+    /* Gdy panel jest niski, picker przewija się sam zamiast wypychać wiadomości */
+    overflow-y: auto;
 }
+
+.skill-picker > * { flex-shrink: 0; }
 
 .skill-picker-modifiers {
     display: flex;
@@ -327,7 +332,9 @@ const rollDice = (sides: number) => {
 
 .skill-picker-list {
     overflow-y: auto;
-    flex: 1;
+    flex: 1 0 auto;
+    max-height: 200px;
+    min-height: 90px;
     padding: 0 6px 6px;
 }
 

@@ -154,7 +154,9 @@ watch(() => props.messages.length, async () => {
 
 <style scoped>
 .chat-messages {
-    flex: 1;
+    flex: 1 1 0;
+    /* Gwarantuje, że otwarty picker (testy / kości) nie zgniecie wiadomości do zera */
+    min-height: 110px;
     overflow-y: auto;
     padding: 10px;
     display: flex;
