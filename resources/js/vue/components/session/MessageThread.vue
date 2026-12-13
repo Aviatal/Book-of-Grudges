@@ -45,6 +45,7 @@
                 <div class="skill-card-effective" v-if="parseSkillTest(msg.text)?.half || parseSkillTest(msg.text)?.modifier !== 0">
                     <span class="eff-base">{{ parseSkillTest(msg.text)?.characteristic_value }}</span>
                     <span class="eff-op" v-if="parseSkillTest(msg.text)?.half">÷2</span>
+                    <span class="eff-op" v-if="parseSkillTest(msg.text)?.skill_bonus">+{{ parseSkillTest(msg.text)?.skill_bonus }}</span>
                     <span class="eff-op" v-if="parseSkillTest(msg.text)?.modifier !== 0">
                         {{ parseSkillTest(msg.text)?.modifier > 0 ? '+' + parseSkillTest(msg.text)?.modifier : parseSkillTest(msg.text)?.modifier }}
                     </span>

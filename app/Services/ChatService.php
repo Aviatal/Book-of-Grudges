@@ -82,16 +82,17 @@ class ChatService
             $charMap[$char->short_name] = $char->pivot->start_value + $char->pivot->advancement;
         }
 
+        // Grupowanie, nie keyBy — jedna umiejętność może być wykupiona w kilku specjalizacjach.
         $heroSkillMap = $hero->skills
             ->filter(fn(Skill $skill) => $skill->pivot->hurdled)
-            ->keyBy('id');
+            ->groupBy('id');
 
         $skills = Skill::orderBy('name')
             ->get()
-            ->map(function (Skill $skill) use ($charMap, $heroSkillMap): array {
-                $heroSkill = $heroSkillMap->get($skill->id);
-
-                return [
+            ->flatMap(fn (Skill $skill) => $heroSkillMap->get($skill->id, collect([null]))
+                ->map(fn (?Skill $heroSkill): array => [
+                    // `id` powtarza się przy specjalizacjach, więc lista potrzebuje osobnego klucza.
+                    'key'                  => $skill->id.'-'.($heroSkill?->pivot->id ?? 0),
                     'id'                   => $skill->id,
                     'name'                 => $skill->name,
                     'type'                 => $skill->type,
@@ -99,8 +100,9 @@ class ChatService
                     'characteristic_value' => $charMap[$skill->characteristic] ?? 0,
                     'is_purchased'         => (bool) $heroSkill,
                     'additional_name'      => $heroSkill?->pivot->additional_skill_name,
-                ];
-            })
+                    'hero_skill_id'        => $heroSkill?->pivot->id,
+                    'skill_bonus'          => $this->skillBonus($heroSkill),
+                ]))
             ->values()
             ->toArray();
 
@@ -108,6 +110,32 @@ class ChatService
             'characteristics' => $charMap,
             'skills'          => $skills,
         ];
+    }
+
+    /**
+     * Wykupiona umiejętność, z której liczymy premię. Bez wskazanego wiersza (np. starszy rzut
+     * powtarzany punktem szczęścia) bierzemy specjalizację z najwyższym poziomem.
+     */
+    private function purchasedSkill(Hero $hero, Skill $skill, ?int $heroSkillId): ?Skill
+    {
+        $purchased = $hero->skills()->where('skills.id', $skill->id)->get()
+            ->filter(fn (Skill $owned) => $owned->pivot->hurdled);
+
+        if ($heroSkillId !== null) {
+            return $purchased->first(fn (Skill $owned) => $owned->pivot->id === $heroSkillId);
+        }
+
+        return $purchased->sortByDesc(fn (Skill $owned) => $this->skillBonus($owned))->first();
+    }
+
+    // Poziomy się nie sumują: drugi daje łącznie +20.
+    private function skillBonus(?Skill $heroSkill): int
+    {
+        return match (true) {
+            (bool) $heroSkill?->pivot->second_level => 20,
+            (bool) $heroSkill?->pivot->first_level => 10,
+            default => 0,
+        };
     }
 
     public function rollCharacteristic(User $user, string $characteristic, int $campaignId, int $modifier = 0, bool $half = false, bool $fortuneReroll = false): Message
@@ -180,7 +208,7 @@ class ChatService
         return $message;
     }
 
-    public function rollSkill(User $user, int $skillId, int $campaignId, int $modifier = 0, bool $half = false, bool $fortuneReroll = false): Message
+    public function rollSkill(User $user, int $skillId, int $campaignId, int $modifier = 0, bool $half = false, bool $fortuneReroll = false, ?int $heroSkillId = null): Message
     {
         $hero = $this->heroFor($user, $campaignId)?->load('characteristic');
 
@@ -194,13 +222,17 @@ class ChatService
         $char = $hero->characteristic[$skill->characteristic] ?? null;
         $charValue = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
 
+        $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
+        $skillBonus = $this->skillBonus($heroSkill);
+        $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
+
         $base = $half ? intdiv($charValue, 2) : $charValue;
-        $effectiveValue = max(0, $base + $modifier);
+        $effectiveValue = max(0, $base + $skillBonus + $modifier);
 
         $roll = random_int(1, 100);
         $passed = $roll <= $effectiveValue;
 
-        $text = $this->buildSkillTestPayload($skill->name, $skill->characteristic, $charValue, $effectiveValue, $modifier, $half, $roll, $passed, $skill->id, $fortuneReroll);
+        $text = $this->buildSkillTestPayload($skillName, $skill->characteristic, $charValue, $effectiveValue, $modifier, $half, $roll, $passed, $skill->id, $fortuneReroll, $skillBonus, $heroSkill?->pivot->id);
 
         $message = $this->chatRepository->saveMessage($user->id, $authorName, $text, $campaignId, 'skill_test');
         $this->tryBroadcast($message, $campaignId);
@@ -273,7 +305,7 @@ class ChatService
             $modifier = (int) $payload['modifier'];
             $half = (bool) $payload['half'];
             $reroll = $payload['skill_id'] !== null
-                ? $this->rollSkill($user, (int) $payload['skill_id'], $campaignId, $modifier, $half, true)
+                ? $this->rollSkill($user, (int) $payload['skill_id'], $campaignId, $modifier, $half, true, $payload['hero_skill_id'] ?? null)
                 : $this->rollCharacteristic($user, (string) $payload['characteristic'], $campaignId, $modifier, $half, true);
 
             $result = json_decode($reroll->text, true, 512, JSON_THROW_ON_ERROR);
@@ -306,9 +338,13 @@ class ChatService
         bool $passed,
         ?int $skillId = null,
         bool $fortuneReroll = false,
+        int $skillBonus = 0,
+        ?int $heroSkillId = null,
     ): string {
         return json_encode([
             'skill_id'             => $skillId,
+            'hero_skill_id'        => $heroSkillId,
+            'skill_bonus'          => $skillBonus,
             'fortune_reroll'       => $fortuneReroll,
             'skill'                => $skill,
             'characteristic'       => $characteristic,
@@ -436,6 +472,7 @@ class ChatService
         bool $isGm,
         int $modifier = 0,
         bool $half = false,
+        ?int $heroSkillId = null,
     ): Message {
         $this->authorizePrivateRecipient($campaignId, $recipientId, $isGm);
 
@@ -450,13 +487,17 @@ class ChatService
         $char = $hero->characteristic[$skill->characteristic] ?? null;
         $charValue = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
 
+        $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
+        $skillBonus = $this->skillBonus($heroSkill);
+        $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
+
         $base = $half ? intdiv($charValue, 2) : $charValue;
-        $effectiveValue = max(0, $base + $modifier);
+        $effectiveValue = max(0, $base + $skillBonus + $modifier);
 
         $roll = random_int(1, 100);
         $passed = $roll <= $effectiveValue;
 
-        $text = $this->buildSkillTestPayload($skill->name, $skill->characteristic, $charValue, $effectiveValue, $modifier, $half, $roll, $passed);
+        $text = $this->buildSkillTestPayload($skillName, $skill->characteristic, $charValue, $effectiveValue, $modifier, $half, $roll, $passed, skillBonus: $skillBonus);
 
         $message = $this->chatRepository->savePrivateMessage($user->id, $recipientId, $hero->name, $text, $campaignId, 'skill_test');
         $this->tryBroadcastPrivate($message, $campaignId);

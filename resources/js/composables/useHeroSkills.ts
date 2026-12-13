@@ -2,6 +2,7 @@ import { ref, computed } from 'vue';
 import axios from 'axios';
 
 export interface SkillOption {
+    key: string;
     id: number;
     name: string;
     type: string;
@@ -9,6 +10,8 @@ export interface SkillOption {
     characteristic_value: number;
     is_purchased: boolean;
     additional_name: string | null;
+    hero_skill_id: number | null;
+    skill_bonus: number;
 }
 
 // Backend zwraca tylko cechy podstawowe (drugorzędnych, jak Żywotność czy Szybkość, nie da się

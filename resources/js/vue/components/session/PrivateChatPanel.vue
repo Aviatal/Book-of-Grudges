@@ -222,13 +222,14 @@ const rollCharacteristic = async (characteristic: string, modifier: number, half
     }
 };
 
-const rollSkill = async (skillId: number, modifier: number, half: boolean) => {
+const rollSkill = async (skillId: number, modifier: number, half: boolean, heroSkillId: number | null) => {
     if (isRollingSkill.value || selectedContactId.value === null) return;
     isRollingSkill.value = true;
     playDiceSound();
     try {
         const { data } = await axios.post('/session/chat/private/roll-skill', {
             skill_id: skillId,
+            hero_skill_id: heroSkillId,
             modifier,
             half,
             recipient_id: selectedContactId.value,

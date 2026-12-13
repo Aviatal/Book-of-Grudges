@@ -117,6 +117,7 @@ class ChatController extends Controller
             'skill_id' => ['required', 'integer', 'exists:skills,id'],
             'modifier' => ['integer', 'min:-40', 'max:40', 'multiple_of:10'],
             'half'     => ['boolean'],
+            'hero_skill_id' => ['nullable', 'integer'],
         ]);
 
         try {
@@ -126,6 +127,7 @@ class ChatController extends Controller
                 $this->currentCampaign()->id(),
                 $request->integer('modifier', 0),
                 $request->boolean('half', false),
+                heroSkillId: $request->filled('hero_skill_id') ? $request->integer('hero_skill_id') : null,
             );
             return response()->json(['message' => $message], Response::HTTP_CREATED);
         } catch (\Throwable $exception) {
@@ -240,6 +242,7 @@ class ChatController extends Controller
             'skill_id'     => ['required', 'integer', 'exists:skills,id'],
             'modifier'     => ['integer', 'min:-40', 'max:40', 'multiple_of:10'],
             'half'         => ['boolean'],
+            'hero_skill_id' => ['nullable', 'integer'],
         ]);
 
         try {
@@ -251,6 +254,7 @@ class ChatController extends Controller
                 $this->currentCampaign()->isGm(),
                 $request->integer('modifier', 0),
                 $request->boolean('half', false),
+                $request->filled('hero_skill_id') ? $request->integer('hero_skill_id') : null,
             );
             return response()->json(['message' => $message], Response::HTTP_CREATED);
         } catch (AuthorizationException $exception) {

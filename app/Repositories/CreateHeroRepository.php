@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Models\Characteristic;
 use App\Models\Hero;
 use App\Models\Race;
+use App\Models\Skill;
 use http\Exception\InvalidArgumentException;
 use Illuminate\Auth\Access\AuthorizationException;
 
@@ -82,25 +83,32 @@ class CreateHeroRepository
 
     public function attachSkills(Hero $hero, array $skills): void
     {
-        $attachData = [];
+        // Po jednym attach na wiersz: ta sama umiejętność może wystąpić w kilku specjalizacjach.
         foreach ($skills as $skill) {
-            $attachData[$skill['id']] = [
+            $hero->skills()->attach($skill['id'], [
                 'additional_skill_name' => $skill['specialization'],
                 'hurdled' => true,
-                'first_level' => $skill['advances'] <= 2,
-                'second_level' => $skill['advances'] <= 3,
-            ];
+                'first_level' => $skill['advances'] >= 2,
+                'second_level' => $skill['advances'] >= 3,
+            ]);
         }
-        $hero->skills()->attach($attachData);
+
+        // Karta postaci buduje listę „Niewykupione” z wierszy bohatera, więc reszta też musi je dostać.
+        $hero->skills()->attach(
+            Skill::query()->whereNotIn('id', array_column($skills, 'id'))->pluck('id'),
+            ['hurdled' => false, 'first_level' => false, 'second_level' => false],
+        );
     }
 
     public function attachTalents(Hero $hero, array $talents): void
     {
-        $attachData = [];
-        foreach ($talents as $talent) {
-            $attachData[$talent['id']] = [
+        // Ten sam talent z dwóch źródeł liczy się raz, różne specjalizacje osobno.
+        $uniqueTalents = collect($talents)->unique(fn (array $talent) => $talent['id'].'|'.$talent['specialization']);
+
+        foreach ($uniqueTalents as $talent) {
+            $hero->talents()->attach($talent['id'], [
                 'additional_talent_name' => $talent['specialization'],
-            ];
+            ]);
             if($bonus = \DB::table('talent_initial_bonuses')->where('talent_id', $talent['id'])->first()) {
                 $characteristic = $hero->characteristic()->where('characteristics.id', $bonus->characteristic_id)->firstOrFail();
                 $hero->characteristic()->syncWithoutDetaching([
@@ -111,7 +119,6 @@ class CreateHeroRepository
                 ]);
             }
         }
-        $hero->talents()->attach($attachData);
     }
 
     public function addEquipments(Hero $hero, array $equipments): void
