@@ -7,7 +7,9 @@ import VueKonva from 'vue-konva';
 import CharacterSheet from "./vue/views/character-sheet/CharacterSheet.vue";
 import Tabletop from "./vue/views/session/Tabletop.vue";
 import WeaponsIndex from "./vue/views/weapons/WeaponsIndex.vue";
-import ToastPlugin from 'vue-toast-notification';
+// Import nazwany, nie domyślny: paczka wystawia tylko UMD, a Vite 8 przy imporcie domyślnym
+// zwraca cały module.exports zamiast pluginu — `this.$toast` byłby wtedy undefined.
+import {ToastPlugin} from 'vue-toast-notification';
 import 'vue-toast-notification/dist/theme-bootstrap.css';
 import VueSelect  from "vue-select";
 import {

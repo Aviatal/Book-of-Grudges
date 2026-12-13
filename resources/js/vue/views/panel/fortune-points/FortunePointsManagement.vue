@@ -10,7 +10,7 @@
         <div class="page-content">
             <p class="page-hint">Kliknij bohatera, aby dopisać mu punkt szczęścia.</p>
             <div class="hero-grid">
-                <button v-for="user in activeUsers" :key="user.hero.id" class="hero-card" @click="addFortunePoint(user.hero)">
+                <button v-for="user in users" :key="user.hero.id" class="hero-card" @click="addFortunePoint(user.hero)">
                     <span class="hero-card__marker"></span>
                     <span class="hero-card__info">
                         <span class="hero-card__name">{{ user.hero.name }}</span>
@@ -26,6 +26,12 @@
 export default {
     name: "FortunePointsManagement",
     props: ['activeUsers'],
+    data() {
+        return {
+            // Prop przychodzi jako zwykły literal z Blade — bez kopii w data() licznik PS się nie odświeża.
+            users: this.activeUsers,
+        };
+    },
     methods: {
         addFortunePoint(hero) {
             axios.post('panel/fortune-points/assign-fortune-point', {heroId: hero.id})

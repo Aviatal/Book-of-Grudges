@@ -85,11 +85,11 @@ const editItem = (item: Inventory) => {
     axios
         .post('karta-postaci/' + props.heroId + '/edit-inventory-item', {item: item})
         .then(response => {
-            $toast.success(response.data.message)
+            toast.success(response.data.message)
         })
         .catch((error) => {
             console.log(error);
-            $toast.error('Wystąpił błąd podczas usuwania przedmiotu')
+            toast.error('Wystąpił błąd podczas usuwania przedmiotu')
         })
 }
 </script>
