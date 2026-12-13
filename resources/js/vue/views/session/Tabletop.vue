@@ -1600,12 +1600,12 @@ const rollCharacteristic = async (characteristic: string, modifier: number, half
     }
 };
 
-const rollSkill = async (skillId: number, modifier: number, half: boolean) => {
+const rollSkill = async (skillId: number, modifier: number, half: boolean, heroSkillId: number | null) => {
     if (isRollingSkill.value) return;
     isRollingSkill.value = true;
     playDiceSound();
     try {
-        const { data } = await axios.post('/session/chat/roll-skill', { skill_id: skillId, modifier, half });
+        const { data } = await axios.post('/session/chat/roll-skill', { skill_id: skillId, modifier, half, hero_skill_id: heroSkillId });
         addMessage(data.message);
     } catch (e) {
         console.error('Błąd testu umiejętności', e);

@@ -78,19 +78,19 @@
                 <div v-if="filteredSkills.some(s => s.is_purchased)" class="skill-group-label">Wykupione</div>
                 <button
                     v-for="skill in filteredSkills.filter(s => s.is_purchased)"
-                    :key="skill.id"
+                    :key="skill.key"
                     class="skill-item skill-item-purchased"
-                    @click="rollSkill(skill.id)"
+                    @click="rollSkill(skill)"
                 >
                     <span class="skill-item-name">{{ skill.additional_name ?? skill.name }}</span>
-                    <span class="skill-item-char">{{ skill.characteristic }} {{ skill.characteristic_value }}</span>
+                    <span class="skill-item-char">{{ skill.characteristic }} {{ skill.characteristic_value }}<template v-if="skill.skill_bonus"> +{{ skill.skill_bonus }}</template></span>
                 </button>
                 <div v-if="filteredSkills.some(s => !s.is_purchased)" class="skill-group-label">Pozostałe</div>
                 <button
                     v-for="skill in filteredSkills.filter(s => !s.is_purchased)"
-                    :key="skill.id"
+                    :key="skill.key"
                     class="skill-item"
-                    @click="rollSkill(skill.id)"
+                    @click="rollSkill(skill)"
                 >
                     <span class="skill-item-name">{{ skill.name }}</span>
                     <span class="skill-item-char">{{ skill.characteristic }} {{ skill.characteristic_value }}</span>
@@ -115,7 +115,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'roll-characteristic': [characteristic: string, modifier: number, half: boolean];
-    'roll-skill': [skillId: number, modifier: number, half: boolean];
+    'roll-skill': [skillId: number, modifier: number, half: boolean, heroSkillId: number | null];
     'roll-dice': [count: number, sides: number];
     'ensure-skills-loaded': [];
 }>();
@@ -151,8 +151,8 @@ const rollCharacteristic = (characteristic: string) => {
     skillHalf.value = false;
 };
 
-const rollSkill = (skillId: number) => {
-    emit('roll-skill', skillId, skillModifier.value, skillHalf.value);
+const rollSkill = (skill: SkillOption) => {
+    emit('roll-skill', skill.id, skillModifier.value, skillHalf.value, skill.hero_skill_id);
     showSkillPicker.value = false;
     skillModifier.value = 0;
     skillHalf.value = false;

@@ -4,6 +4,7 @@ export interface SkillTestResult {
     characteristic_value: number;
     effective_value: number;
     modifier: number;
+    skill_bonus?: number;
     half: boolean;
     roll: number;
     passed: boolean;
