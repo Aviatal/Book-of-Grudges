@@ -349,6 +349,7 @@
                         }"
                         @click="(e) => handleShapeClick(e, draw.id, layer.id)"
                         @dragmove="(e) => handleImageDragMove(e, draw)"
+                        @transform="(e) => shareDrawingNode(e, draw)"
                         @transformend="(e) => handleTransformEnd(e, draw)"
                         @dragend="(e) => handleImageDragEnd(e, draw)"
                     />
@@ -378,6 +379,7 @@
                             draggable: hasDrawingPermission && !layer.locked && activeTool === 'select-draw' && selectedDrawingIds.length <= 1
                         }"
                         @click="(e) => handleShapeClick(e, draw.id, layer.id)"
+                        @dragmove="(e) => shareDrawingNode(e, draw)"
                         @dragend="(e) => handleTransformEnd(e, draw)"
                     />
                     <v-rect
@@ -390,6 +392,8 @@
                             draggable: hasDrawingPermission && !layer.locked && activeTool === 'select-draw' && selectedDrawingIds.length <= 1
                         }"
                         @click="(e) => handleShapeClick(e, draw.id, layer.id)"
+                        @dragmove="(e) => shareDrawingNode(e, draw)"
+                        @transform="(e) => shareDrawingNode(e, draw)"
                         @transformend="(e) => handleTransformEnd(e, draw)"
                         @dragend="(e) => handleTransformEnd(e, draw)"
                     />
@@ -443,6 +447,7 @@
                         scaleY: token.scale ?? 1,
                         draggable: hasDrawingPermission && !tokenLayerLocked && activeLayerId === 'tokens'
                     }"
+                    @transform="(e: any) => shareTokenNode(e, token)"
                     @transformend="(e: any) => handleTokenTransformEnd(e, token)"
                 >
                     <v-circle v-if="selectedIds.includes(token.id)" :config="{
@@ -583,6 +588,7 @@ import RollPicker from '../../components/session/RollPicker.vue';
 import PrivateChatPanel from '../../components/session/PrivateChatPanel.vue';
 import SpendFatePoint from '../../components/SpendFatePoint.vue';
 import { useHeroSkills } from '../../../composables/useHeroSkills';
+import { useBoardLive } from '../../../composables/useBoardLive';
 import { eraseFromDrawing } from '../../../utils/eraser';
 import { splitStroke } from '../../../utils/stroke';
 import { playDiceSound } from '../../../utils/sound';
@@ -636,6 +642,7 @@ interface MapLayer {
 const REALTIME_CHANNELS = computed(() => [
     `token-move.${props.campaignId}`,
     `drawings.${props.campaignId}`,
+    ...(props.isGm ? [`drawings-gm.${props.campaignId}`] : []),
     `session-chat.${props.campaignId}`,
     `combat.${props.campaignId}`,
     ...(props.heroId ? [`hero.${props.heroId}`] : []),
@@ -646,6 +653,8 @@ const fortunePoints = ref(props.initialFortunePoints);
 const onLuckSpent = () => { fortunePoints.value = Math.max(0, fortunePoints.value - 1); };
 
 const subscribeRealtime = (): void => {
+    live.listen();
+
     window.Echo.private(`token-move.${props.campaignId}`)
         .listen('.move', (e: MoveTokenEvent) => {
             moveToken(e.id, e.x, e.y);
@@ -668,28 +677,45 @@ const subscribeRealtime = (): void => {
             if (token) { token.scale = e.scale; }
         });
 
+    // Nowe i zmienione rysunki z warstwy MG przychodzą osobnym kanałem, dostępnym tylko dla MG
+    const onDrawingUpdate = (e: DrawingEditEvent): void => {
+        const drawing = drawings.value.find(d => d.id === e.drawingId);
+        if (drawing) {
+            Object.assign(drawing, e.data);
+        }
+    };
+    const onDrawingCreate = (e: { id: number; type: string; data: DrawingData; layer: DrawingLayerId }): void => {
+        // Ignoruj echo własnych rysunków (broadcast leci ->toOthers, ale na wszelki wypadek)
+        if (drawings.value.some(d => d.id === e.id)) return;
+        const drawing: DrawingData = { ...e.data, id: e.id, type: e.type, layer: e.layer === 'gm' ? 'gm' : 'map' };
+        drawings.value.push(drawing);
+        loadDrawingImage(drawing);
+    };
+
+    if (props.isGm) {
+        window.Echo.private(`drawings-gm.${props.campaignId}`)
+            .listen('.drawing-update', onDrawingUpdate)
+            .listen('.drawing-create', onDrawingCreate);
+    }
+
     window.Echo.private(`drawings.${props.campaignId}`)
-        .listen('.drawing-update', (e: DrawingEditEvent) => {
-            const drawing = drawings.value.find(d => d.id === e.drawingId);
-            if (drawing) {
-                Object.assign(drawing, e.data);
-            }
-        })
-        .listen('.drawing-create', (e: { id: number; type: string; data: DrawingData; layer: DrawingLayerId }) => {
-            // Ignoruj echo własnych rysunków (broadcast leci ->toOthers, ale na wszelki wypadek)
-            if (drawings.value.some(d => d.id === e.id)) return;
-            const drawing: DrawingData = { ...e.data, id: e.id, type: e.type, layer: e.layer === 'gm' ? 'gm' : 'map' };
-            drawings.value.push(drawing);
-            loadDrawingImage(drawing);
-        })
+        .listen('.drawing-update', onDrawingUpdate)
+        .listen('.drawing-create', onDrawingCreate)
         .listen('.drawing-delete', (e: { drawingId: number }) => {
             drawings.value = drawings.value.filter(d => d.id !== e.drawingId);
             pruneDrawingImages([e.drawingId]);
         })
         .listen('.drawing-layer-changed', (e: { drawingId: number; layer: DrawingLayerId }) => {
             const drawing = drawings.value.find(d => d.id === e.drawingId);
-            if (drawing) {
+            if (e.layer === 'gm' && !props.isGm) {
+                // Rysunek został schowany przed graczami
+                drawings.value = drawings.value.filter(d => d.id !== e.drawingId);
+                pruneDrawingImages([e.drawingId]);
+            } else if (drawing) {
                 drawing.layer = e.layer;
+            } else {
+                // Rysunek odsłonięty z warstwy MG — nie mamy go jeszcze u siebie
+                fetchDrawings().catch((err: unknown) => console.error('Błąd pobierania rysunków', err));
             }
         })
         .listen('.ping', (e: { newPing: PingData }) => {
@@ -861,6 +887,32 @@ const loadDrawingImage = (drawing: DrawingData): void => {
     const img = new window.Image();
     img.src = drawing.src;
     img.onload = () => { loadedDrawingImages.value[drawing.id] = img; };
+};
+
+const live = useBoardLive({
+    channelName: `drawings.${props.campaignId}`,
+    gmChannelName: props.isGm ? `drawings-gm.${props.campaignId}` : null,
+    tokens,
+    drawings,
+    reloadDrawings: fetchDrawings,
+});
+
+// Węzły Konvy czytamy w chwili wysyłki — w trakcie przeciągania nie ruszamy lokalnego stanu
+const shareDrawingNode = (e: any, draw: DrawingData): void => {
+    const node = e.target;
+    live.shareDrawing(draw, () => ({
+        id: draw.id,
+        x: node.x(),
+        y: node.y(),
+        scaleX: node.scaleX(),
+        scaleY: node.scaleY(),
+        rotation: node.rotation(),
+    }));
+};
+
+const shareTokenNode = (e: any, token: Token): void => {
+    const node = e.target;
+    live.shareToken(token.id, () => ({ id: token.id, x: node.x(), y: node.y(), scale: node.scaleX() }));
 };
 
 // Zwolnij zbuforowane bitmapy usuniętych rysunków (inaczej rosną w długiej sesji)
@@ -1098,6 +1150,7 @@ const eraseBetween = (from: { x: number; y: number }, to: { x: number; y: number
     });
 
     if (changed) drawings.value = next;
+    live.shareErase(from, to, radius, openLayers);
 };
 
 const startErasing = (e: any): void => {
@@ -1124,6 +1177,7 @@ const finishErasing = async (): Promise<void> => {
     const removed = erasedIds;
     erasedIds = [];
     const pieces = drawings.value.filter(d => d.id < 0);
+    live.flush();
 
     try {
         // Najpierw zapisujemy to, co zostało, dopiero potem usuwamy oryginały — błąd nic nie skasuje
@@ -1140,8 +1194,10 @@ const finishErasing = async (): Promise<void> => {
             }
         }));
         await Promise.all(removed.map(id => axios.delete(`/session/drawings/${id}`)));
+        live.finishErase(false);
     } catch (error: unknown) {
         console.error('Błąd zapisu po wymazywaniu', error);
+        live.finishErase(true);
         await fetchDrawings();
     }
 };
@@ -1336,10 +1392,16 @@ const handleImageDragMove = (e: any, draw: DrawingData): void => {
 
     draw.x = newX;
     draw.y = newY;
+
+    const moved = selectedDrawingIds.value.length > 1
+        ? drawings.value.filter(d => selectedDrawingIds.value.includes(d.id))
+        : [draw];
+    moved.forEach(d => live.shareDrawing(d, () => ({ id: d.id, x: d.x, y: d.y })));
 };
 
 // Po zakończeniu przeciągania — zapisz pozycje wszystkich przesuniętych rysunków
 const handleImageDragEnd = async (e: any, draw: DrawingData): Promise<void> => {
+    live.flush();
     draw.x = e.target.x();
     draw.y = e.target.y();
 
@@ -1358,6 +1420,7 @@ const handleImageDragEnd = async (e: any, draw: DrawingData): Promise<void> => {
 
 // Po zakończeniu skalowania/przesuwania
 const handleTransformEnd = async (e: any, draw: any) => {
+    live.flush();
     const node = e.target;
     draw.x = node.x();
     draw.y = node.y();
@@ -1379,6 +1442,7 @@ const handleTokenTransformEnd = async (e: any, token: Token): Promise<void> => {
     token.x = node.x();
     token.y = node.y();
     token.scale = node.scaleX(); // keepRatio: true, więc scaleX === scaleY
+    live.flush();
     try {
         await Promise.all([
             axios.patch(`/session/tokens/${token.id}/scale`, { scale: token.scale }),
@@ -1515,6 +1579,10 @@ const handleTokenLayerDragMove = (e: any): void => {
 
     draggedToken.x = x;
     draggedToken.y = y;
+
+    tokens.value
+        .filter(t => selectedIds.value.includes(t.id))
+        .forEach(t => live.shareToken(t.id, () => ({ id: t.id, x: t.x, y: t.y })));
 };
 
 const handleGroupDragEnd = async () => {
@@ -1530,6 +1598,7 @@ const handleGroupDragEnd = async () => {
         }));
 
     if (movedTokens.length === 0) return;
+    live.flush();
 
     try {
         await axios.patch('/session/tokens/bulk-move', {
@@ -1713,6 +1782,7 @@ const handleStageMouseMove = (e: any) => {
         lastShape.width = pos.x - lastShape.x;
         lastShape.height = pos.y - lastShape.y;
     }
+    live.shareShape(lastShape);
 };
 
 const sendMessage = async () => {
@@ -1921,8 +1991,10 @@ const handleStageMouseUp = async (e: any) => {
         // Pomijamy zbyt małe kształty (klik bez przeciągnięcia)
         if ((lastShape.type === 'fog' || lastShape.type === 'fog_hide') && Math.abs(lastShape.width) < 5 && Math.abs(lastShape.height) < 5) {
             drawings.value = drawings.value.filter(d => d.id !== tempId);
+            live.finishShape(tempId);
             return;
         }
+        live.flush();
         // Długą kreskę zapisujemy w częściach, żeby każda dotarła do graczy
         const parts = lastShape.type === 'pen'
             ? splitStroke(lastShape.points).map((points, i) => ({ ...lastShape, points, id: tempId + i }))
@@ -1940,6 +2012,7 @@ const handleStageMouseUp = async (e: any) => {
                 drawings.value = drawings.value.filter(d => d.id !== partId);
             }
         }
+        live.finishShape(tempId);
     }
     handleSelectionEnd();
 };

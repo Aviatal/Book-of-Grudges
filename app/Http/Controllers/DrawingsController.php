@@ -21,7 +21,7 @@ class DrawingsController extends Controller
     public function getDrawings(DrawingsRepository $drawingsRepository): JsonResponse
     {
         try {
-            return response()->json($drawingsRepository->fetchDrawings($this->currentCampaign()->id()));
+            return response()->json($drawingsRepository->fetchDrawings($this->currentCampaign()->id(), $this->currentCampaign()->isGm()));
         } catch (\Throwable $exception) {
             Log::error('Error fetching drawings', ['exception' => $exception]);
             return response()->json(['error' => 'Błąd pobierania rysunków'], Response::HTTP_INTERNAL_SERVER_ERROR);
@@ -51,10 +51,13 @@ class DrawingsController extends Controller
         try {
             $drawingData = $request->input('data');
             $drawingsRepository->updateDrawing($drawingId, $this->currentCampaign()->id(), $drawingData);
-            try {
-                broadcast(new DrawingUpdateEvent($drawingId, $drawingData, $this->currentCampaign()->id()))->toOthers();
-            } catch (BroadcastException $e) {
-                Log::warning('Drawing updated but broadcast failed', ['exception' => $e]);
+            $drawing = $drawingsRepository->findDrawing($drawingId, $this->currentCampaign()->id());
+            if ($drawing !== null) {
+                try {
+                    broadcast(new DrawingUpdateEvent($drawingId, $drawingData, $drawing->layer, $this->currentCampaign()->id()))->toOthers();
+                } catch (BroadcastException $e) {
+                    Log::warning('Drawing updated but broadcast failed', ['exception' => $e]);
+                }
             }
             return response()->json(null, Response::HTTP_NO_CONTENT);
         } catch (\Throwable $exception) {
