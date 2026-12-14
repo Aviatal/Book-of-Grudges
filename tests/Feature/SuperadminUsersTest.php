@@ -154,13 +154,17 @@ class SuperadminUsersTest extends TestCase
             'user_id' => $user->id, 'campaign_id' => $campaign->id, 'author_name' => $user->name, 'text' => 'Hej',
             'created_at' => now(), 'updated_at' => now(),
         ]);
+        Message::query()->insert([
+            'user_id' => $user->id, 'campaign_id' => $campaign->id, 'author_name' => $user->name, 'text' => 'Stare',
+            'created_at' => now(), 'updated_at' => now(), 'deleted_at' => now(),
+        ]);
 
         $this->actingAs($admin)->delete("/panel/superadmin/uzytkownicy/{$user->id}")
             ->assertRedirect(route('panel.superadmin.users.index'));
 
         $this->assertNull(User::find($user->id));
         $this->assertSame(0, Hero::withTrashed()->where('user_id', $user->id)->count());
-        $this->assertSame(0, Message::where('user_id', $user->id)->count());
+        $this->assertSame(0, Message::withTrashed()->where('user_id', $user->id)->count());
         // Token zostaje w kampanii — tylko traci powiązanie z usuniętym bohaterem.
         $this->assertNull($token->fresh()->hero_id);
         $this->assertNotNull(Campaign::find($campaign->id));

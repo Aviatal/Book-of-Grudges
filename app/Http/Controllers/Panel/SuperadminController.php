@@ -38,7 +38,7 @@ class SuperadminController extends Controller
                 return $member;
             });
 
-        $lastMessageAt = Message::where('campaign_id', $campaign->id)->max('created_at');
+        $lastMessageAt = Message::withTrashed()->where('campaign_id', $campaign->id)->max('created_at');
 
         return view('Panel.superadmin.show', compact('campaign', 'members', 'lastMessageAt'));
     }

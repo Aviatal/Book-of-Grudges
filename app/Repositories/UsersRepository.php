@@ -60,7 +60,7 @@ class UsersRepository
     }
 
     /**
-     * Usuwa użytkownika razem z jego bohaterami (także miękko usuniętymi) i wiadomościami —
+     * Usuwa użytkownika razem z jego bohaterami (także miękko usuniętymi) i wiadomościami (także zarchiwizowanymi) —
      * klucze obce heroes.user_id, messages.user_id, hero_inventory i tokens.hero_id nie mają kaskady.
      */
     public function delete(User $user): void
@@ -74,7 +74,7 @@ class UsersRepository
                 Hero::withTrashed()->whereIn('id', $heroIds)->forceDelete();
             }
 
-            Message::where('user_id', $user->id)->orWhere('recipient_id', $user->id)->delete();
+            Message::withTrashed()->where('user_id', $user->id)->orWhere('recipient_id', $user->id)->forceDelete();
 
             $user->delete();
         });
