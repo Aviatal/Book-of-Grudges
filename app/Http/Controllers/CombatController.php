@@ -8,6 +8,7 @@ use App\Models\Hero;
 use App\Models\Token;
 use App\Repositories\ChatRepository;
 use App\Support\CurrentCampaign;
+use App\Support\SkillTestOutcome;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -362,6 +363,8 @@ class CombatController extends Controller
 
         $skills = $hero->skills->map(fn($skill) => [
             'id'             => $skill->id,
+            'hero_skill_id'  => $skill->pivot->id,
+            'skill_bonus'    => $skill->pivot->hurdled ? SkillTestOutcome::skillBonus($skill) : 0,
             'name'           => $skill->pivot->additional_skill_name ?? $skill->name,
             'characteristic' => $skill->characteristic,
             'value'          => $characteristics[$skill->characteristic] ?? null,
@@ -387,9 +390,10 @@ class CombatController extends Controller
             'label'          => ['nullable', 'string', 'max:80'],
             'modifier'       => ['integer', 'min:-40', 'max:40'],
             'half'           => ['boolean'],
+            'hero_skill_id'  => ['nullable', 'integer'],
         ]);
 
-        $hero->load('characteristic');
+        $hero->load(['characteristic', 'skills']);
         $char = $hero->characteristic[$request->input('characteristic')] ?? null;
 
         if (!$char) {
@@ -404,13 +408,21 @@ class CombatController extends Controller
         $half      = $request->boolean('half', false);
         $label     = $request->input('label', $request->input('characteristic'));
         $base      = $half ? intdiv($rawValue, 2) : $rawValue;
-        $effective = max(0, $base + $modifier);
+        // Premię liczymy po stronie serwera z wykupionej umiejętności tego bohatera
+        $heroSkill = $hero->skills->first(
+            fn($skill) => $skill->pivot->id === $request->integer('hero_skill_id')
+                && $skill->pivot->hurdled
+                && $skill->characteristic === $request->input('characteristic')
+        );
+        $skillBonus = SkillTestOutcome::skillBonus($heroSkill);
+        $effective  = max(0, $base + $skillBonus + $modifier);
 
         $roll   = random_int(1, 100);
         $passed = $roll <= $effective;
 
         $text = json_encode([
             'skill'                => $label,
+            'skill_bonus'          => $skillBonus,
             'characteristic'       => $request->input('characteristic'),
             'characteristic_value' => $rawValue,
             'effective_value'      => $effective,
@@ -418,6 +430,8 @@ class CombatController extends Controller
             'half'                 => $half,
             'roll'                 => $roll,
             'passed'               => $passed,
+            'fumble'               => SkillTestOutcome::isFumble($roll),
+            'levels'               => SkillTestOutcome::levels($roll, $effective),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         // Wiadomość pod imieniem bohatera, user_id gracza lub MG jako fallback
@@ -471,6 +485,8 @@ class CombatController extends Controller
             'half'                 => $half,
             'roll'                 => $roll,
             'passed'               => $passed,
+            'fumble'               => SkillTestOutcome::isFumble($roll),
+            'levels'               => SkillTestOutcome::levels($roll, $effective),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         $message = $this->chatRepository->saveMessage($request->user()->id, $token->name, $text, $this->currentCampaign()->id(), 'skill_test');
