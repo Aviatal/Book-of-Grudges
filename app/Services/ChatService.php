@@ -191,7 +191,7 @@ class ChatService
                 'name'      => $this->weaponName($weapon),
                 'is_ranged' => (bool) $weapon->is_ranged,
                 'attack'    => WeaponAttack::value($hero, $weapon),
-                'crushing_condition' => WeaponAttack::crushingCondition($weapon),
+                'crushing_condition' => WeaponAttack::crushingCondition($hero, $weapon),
             ])
             ->values()
             ->all();
@@ -235,7 +235,7 @@ class ChatService
         $weapon = $hero->weapons()->findOrFail($weaponId);
         $bonus = WeaponAttack::value($hero, $weapon);
         $rolls = [random_int(1, 10)];
-        if (WeaponAttack::isCrushing($weapon, $conditionMet)) {
+        if (WeaponAttack::isCrushing($hero, $weapon, $conditionMet)) {
             $rolls[] = random_int(1, 10);
         }
         $roll = max($rolls);
