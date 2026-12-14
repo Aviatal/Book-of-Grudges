@@ -39,7 +39,7 @@
     <div v-if="showAttackPicker" class="skill-picker">
         <div class="skill-picker-list">
             <div v-for="weapon in weapons" :key="weapon.id" class="weapon-row">
-                <button class="skill-item" :disabled="disabled" @click="rollAttack(weapon.id)">
+                <button class="skill-item" :disabled="disabled" @click="rollAttack(weapon.id, false)">
                     <span class="skill-item-name">{{ weapon.is_ranged ? '🏹' : '⚔️' }} {{ weapon.name }}</span>
                     <span class="skill-item-char">k10 {{ weapon.attack < 0 ? '−' : '+' }} {{ Math.abs(weapon.attack) }}</span>
                 </button>
@@ -47,9 +47,8 @@
                     v-if="weapon.crushing_condition"
                     type="button"
                     class="half-btn condition-btn"
-                    :class="{ 'half-active': activeConditions[weapon.id] }"
-                    :aria-pressed="!!activeConditions[weapon.id]"
-                    @click="activeConditions[weapon.id] = !activeConditions[weapon.id]"
+                    :disabled="disabled"
+                    @click="rollAttack(weapon.id, true)"
                 >
                     {{ CONDITIONS[weapon.crushing_condition].label }} ⓘ
                     <!-- z-index ponad pływającymi panelami, które startują od 10001 -->
@@ -168,14 +167,13 @@ const skillHalf = ref(false);
 const CONDITIONS = {
     first_round: {
         label: 'Pierwsza runda',
-        hint: 'Włącz tylko w pierwszej rundzie walki. Broń jest wtedy druzgocząca: dwie kości na obrażenia, liczy się wyższa.',
+        hint: 'Rzuca od razu. Użyj tylko w pierwszej rundzie walki. Broń jest wtedy druzgocząca: dwie kości na obrażenia, liczy się wyższa.',
     },
     two_handed: {
         label: 'Dwuręcznie',
-        hint: 'Włącz, gdy walczysz halabardą jako bronią dwuręczną (nie jak włócznią). Broń jest wtedy druzgocząca: dwie kości na obrażenia, liczy się wyższa.',
+        hint: 'Rzuca od razu. Użyj, gdy walczysz halabardą jako bronią dwuręczną (nie jak włócznią). Broń jest wtedy druzgocząca: dwie kości na obrażenia, liczy się wyższa.',
     },
 };
-const activeConditions = ref<Record<number, boolean>>({});
 
 const MODIFIERS = [-40, -30, -20, -10, 0, 10, 20, 30, 40];
 
@@ -212,9 +210,8 @@ const toggleDicePicker = () => {
     }
 };
 
-const rollAttack = (weaponId: number) => {
-    emit('roll-attack', weaponId, !!activeConditions.value[weaponId]);
-    activeConditions.value = {};
+const rollAttack = (weaponId: number, conditionMet: boolean) => {
+    emit('roll-attack', weaponId, conditionMet);
     showAttackPicker.value = false;
 };
 
