@@ -11,11 +11,14 @@ export interface NpcArmorPiece {
 
 export interface NpcSkill {
     skill_id: number;
-    // wartość = sheet.characteristics[skill.characteristic] — brak osobnego pola
+    specialization?: string;  // np. "Imperium" dla "Wiedza (Imperium)"
+    level?: 0 | 10 | 20;      // premia za wykupione poziomy
+    // wartość = sheet.characteristics[skill.characteristic] + level
 }
 
 export interface NpcTalent {
     talent_id: number;
+    specialization?: string;
 }
 
 export interface NpcSheet {

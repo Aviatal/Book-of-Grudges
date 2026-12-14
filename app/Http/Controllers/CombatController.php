@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\Session\CombatEvent;
 use App\Events\Session\MessageSentEvent;
 use App\Models\Hero;
+use App\Models\Skill;
 use App\Models\Token;
 use App\Repositories\ChatRepository;
 use App\Support\CurrentCampaign;
@@ -566,6 +567,7 @@ class CombatController extends Controller
             'label'          => ['nullable', 'string', 'max:80'],
             'modifier'       => ['integer', 'min:-40', 'max:40'],
             'half'           => ['boolean'],
+            'skill_index'    => ['nullable', 'integer', 'min:0'],
         ]);
 
         $sheet = $token->sheet;
@@ -584,13 +586,18 @@ class CombatController extends Controller
         $half      = $request->boolean('half', false);
         $label     = $request->input('label', $char);
         $base      = $half ? intdiv((int) $rawValue, 2) : (int) $rawValue;
-        $effective = max(0, $base + $modifier);
+        // Premię liczymy po stronie serwera z umiejętności zapisanej na karcie NPC
+        $skillBonus = $request->filled('skill_index')
+            ? $this->npcSkillBonus($sheet, $request->integer('skill_index'), $char)
+            : 0;
+        $effective = max(0, $base + $skillBonus + $modifier);
 
         $roll   = random_int(1, 100);
         $passed = $roll <= $effective;
 
         $text = json_encode([
             'skill'                => $label,
+            'skill_bonus'          => $skillBonus,
             'characteristic'       => $char,
             'characteristic_value' => (int) $rawValue,
             'effective_value'      => $effective,
@@ -614,6 +621,19 @@ class CombatController extends Controller
     {
         $user = auth()->user();
         abort_unless($this->currentCampaign()->isGm() || $hero->user_id === $user?->id, 403);
+    }
+
+    // Poziom (+10/+20) liczy się tylko do testu cechy, z którą powiązana jest ta umiejętność
+    private function npcSkillBonus(array $sheet, int $index, string $characteristic): int
+    {
+        $entry = $sheet['skills'][$index] ?? null;
+        $level = (int) ($entry['level'] ?? 0);
+
+        if (!in_array($level, [10, 20], true)) {
+            return 0;
+        }
+
+        return Skill::find($entry['skill_id'])?->characteristic === $characteristic ? $level : 0;
     }
 
     /**

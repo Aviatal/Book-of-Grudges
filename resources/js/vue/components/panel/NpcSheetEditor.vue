@@ -91,10 +91,29 @@
 
             <!-- Umiejętności -->
             <div v-if="activeTab === 'skills'" class="tab-content">
-                <p class="tab-hint">Wartości wyliczane automatycznie z uzupełnionych cech.</p>
-                <div v-if="sheet.skills.length" class="chips-list">
-                    <div v-for="(s, i) in sheet.skills" :key="i" class="item-chip">
-                        <span class="chip-name">{{ skillName(s.skill_id) }}</span>
+                <p class="tab-hint">
+                    Wartości wyliczane automatycznie z uzupełnionych cech i poziomu. Aby dodać tę samą umiejętność
+                    z inną specjalizacją, najpierw wpisz specjalizację przy już dodanej.
+                </p>
+                <div v-if="sheet.skills.length" class="entry-rows">
+                    <div v-for="(s, i) in sheet.skills" :key="i" class="entry-row">
+                        <span class="entry-name">{{ skillName(s.skill_id) }}</span>
+                        <input
+                            class="entry-specialization"
+                            v-model="s.specialization"
+                            maxlength="40"
+                            placeholder="specjalizacja (opcjonalnie)"
+                        />
+                        <select
+                            class="entry-level"
+                            :value="s.level ?? 0"
+                            @change="setLevel(i, ($event.target as HTMLSelectElement).value)"
+                            title="Poziom umiejętności"
+                        >
+                            <option :value="0">+0</option>
+                            <option :value="10">+10</option>
+                            <option :value="20">+20</option>
+                        </select>
                         <button type="button" class="chip-remove" @click="removeSkill(i)">✕</button>
                     </div>
                 </div>
@@ -113,9 +132,15 @@
 
             <!-- Zdolności -->
             <div v-if="activeTab === 'talents'" class="tab-content">
-                <div v-if="sheet.talents.length" class="chips-list">
-                    <div v-for="(t, i) in sheet.talents" :key="i" class="item-chip">
-                        <span class="chip-name">{{ talentName(t.talent_id) }}</span>
+                <div v-if="sheet.talents.length" class="entry-rows">
+                    <div v-for="(t, i) in sheet.talents" :key="i" class="entry-row">
+                        <span class="entry-name">{{ talentName(t.talent_id) }}</span>
+                        <input
+                            class="entry-specialization"
+                            v-model="t.specialization"
+                            maxlength="40"
+                            placeholder="specjalizacja (opcjonalnie)"
+                        />
                         <button type="button" class="chip-remove" @click="removeTalent(i)">✕</button>
                     </div>
                 </div>
@@ -189,11 +214,12 @@ const availableWeapons = computed(() =>
 const availableArmors = computed(() =>
     allArmors.value.filter(a => !sheet.armor.some(sa => sa.armor_id === a.id))
 );
+// Pozycja ze specjalizacją nie blokuje dodania tej samej po raz kolejny (np. druga "Wiedza")
 const availableSkills = computed(() =>
-    allSkills.value.filter(s => !sheet.skills.some(ss => ss.skill_id === s.id))
+    allSkills.value.filter(s => !sheet.skills.some(ss => ss.skill_id === s.id && !ss.specialization?.trim()))
 );
 const availableTalents = computed(() =>
-    allTalents.value.filter(t => !sheet.talents.some(st => st.talent_id === t.id))
+    allTalents.value.filter(t => !sheet.talents.some(st => st.talent_id === t.id && !st.specialization?.trim()))
 );
 
 // Resolve name / label by ID for chip display
@@ -271,10 +297,11 @@ const removeWeapon = (i: number) => sheet.weapons.splice(i, 1);
 const addArmor = (id: number) => { if (!sheet.armor.some(a => a.armor_id === id)) sheet.armor.push({ armor_id: id }); };
 const removeArmor = (i: number) => sheet.armor.splice(i, 1);
 
-const addSkill = (id: number) => { if (!sheet.skills.some(s => s.skill_id === id)) sheet.skills.push({ skill_id: id }); };
+const addSkill = (id: number) => sheet.skills.push({ skill_id: id });
+const setLevel = (i: number, raw: string) => { sheet.skills[i].level = Number(raw) as 0 | 10 | 20; };
 const removeSkill = (i: number) => sheet.skills.splice(i, 1);
 
-const addTalent = (id: number) => { if (!sheet.talents.some(t => t.talent_id === id)) sheet.talents.push({ talent_id: id }); };
+const addTalent = (id: number) => sheet.talents.push({ talent_id: id });
 const removeTalent = (i: number) => sheet.talents.splice(i, 1);
 </script>
 
@@ -406,9 +433,9 @@ const removeTalent = (i: number) => sheet.talents.splice(i, 1);
 }
 .chip-remove:hover { color: #e05c5c; }
 
-/* Skill rows */
-.skills-rows { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.75rem; }
-.skill-row {
+/* Skill / talent rows */
+.entry-rows { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.75rem; }
+.entry-row {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -417,8 +444,19 @@ const removeTalent = (i: number) => sheet.talents.splice(i, 1);
     padding: 0.3rem 0.5rem;
     border-radius: 2px;
 }
-.skill-row-name { flex: 1; font-size: 0.82rem; color: #c4a47c; min-width: 0; }
-.skill-value-input {
+.entry-name { flex: 1; font-size: 0.82rem; color: #c4a47c; min-width: 0; }
+.entry-specialization {
+    flex: 1;
+    min-width: 0;
+    background: #1b1b18;
+    color: #e4d8b4;
+    border: 1px solid #3b3a36;
+    padding: 0.2rem 0.4rem;
+    border-radius: 2px;
+    font-size: 0.78rem;
+}
+.entry-specialization:focus { outline: none; border-color: #8b5a2b; }
+.entry-level {
     width: 72px;
     flex-shrink: 0;
     background: #1b1b18;
@@ -429,7 +467,7 @@ const removeTalent = (i: number) => sheet.talents.splice(i, 1);
     font-size: 0.82rem;
     text-align: center;
 }
-.skill-value-input:focus { outline: none; border-color: #d4af37; }
+.entry-level:focus { outline: none; border-color: #d4af37; }
 
 /* Add select */
 .add-select { margin-top: 0.25rem; }

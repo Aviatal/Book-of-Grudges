@@ -101,10 +101,11 @@
                             :key="i"
                             class="skill-chip"
                             :class="{ rollable: canRoll && !!s.characteristic }"
-                            @click="canRoll && s.characteristic && rollTest(s.characteristic, s.name)"
+                            @click="canRoll && s.characteristic && rollTest(s.characteristic, s.name, s.index)"
                         >
                             <span class="skill-name">{{ s.name }}</span>
                             <span v-if="s.characteristic" class="skill-char">{{ s.characteristic }}</span>
+                            <span v-if="s.level" class="skill-level">+{{ s.level }}</span>
                             <span v-if="s.value != null" class="skill-value">{{ s.value }}</span>
                         </div>
                     </div>
@@ -208,7 +209,7 @@ const half      = ref(false);
 const isRolling = ref(false);
 const rolledLabel = ref<string | null>(null);
 
-const rollTest = async (characteristic: string, label: string): Promise<void> => {
+const rollTest = async (characteristic: string, label: string, skillIndex: number | null = null): Promise<void> => {
     if (isRolling.value || !props.canRoll) return;
     isRolling.value = true;
     rolledLabel.value = null;
@@ -218,6 +219,7 @@ const rollTest = async (characteristic: string, label: string): Promise<void> =>
             label,
             modifier: modifier.value,
             half: half.value,
+            skill_index: skillIndex,
         });
         rolledLabel.value = label;
         setTimeout(() => { rolledLabel.value = null; }, 2000);
@@ -273,19 +275,25 @@ const resolvedArmors = computed(() =>
     })
 );
 
+const withSpecialization = (name: string, specialization?: string): string =>
+    specialization?.trim() ? `${name} (${specialization.trim()})` : name;
+
 const resolvedSkills = computed(() =>
-    (sheet.value?.skills ?? []).map(s => {
+    (sheet.value?.skills ?? []).map((s, index) => {
         const db = dbSkills.value.find(d => d.id === s.skill_id);
         const char = db?.characteristic ?? '';
-        const value = char ? (sheet.value?.characteristics?.[char] ?? null) : null;
-        return { name: db?.name ?? `Umiejętność #${s.skill_id}`, characteristic: char, value };
+        const base  = char ? (sheet.value?.characteristics?.[char] ?? null) : null;
+        const level = s.level ?? 0;
+        const name  = withSpecialization(db?.name ?? `Umiejętność #${s.skill_id}`, s.specialization);
+        return { index, name, characteristic: char, level, value: base != null ? base + level : null };
     })
 );
 
 const skillSearch = ref('');
 
 const otherSkills = computed(() => {
-    const assigned = new Set((sheet.value?.skills ?? []).map(s => s.skill_id));
+    // Umiejętność przypisana tylko ze specjalizacją nadal jest dostępna jako "inna"
+    const assigned = new Set((sheet.value?.skills ?? []).filter(s => !s.specialization?.trim()).map(s => s.skill_id));
     const query    = skillSearch.value.trim().toLocaleLowerCase('pl');
 
     return dbSkills.value
@@ -297,7 +305,8 @@ const otherSkills = computed(() => {
 const resolvedTalents = computed(() =>
     (sheet.value?.talents ?? []).map(t => {
         const db = dbTalents.value.find(d => d.id === t.talent_id);
-        return { name: db?.name ?? `Zdolność #${t.talent_id}`, description: db?.description ?? '' };
+        const name = withSpecialization(db?.name ?? `Zdolność #${t.talent_id}`, t.specialization);
+        return { name, description: db?.description ?? '' };
     })
 );
 
@@ -469,6 +478,7 @@ onMounted(async () => {
 }
 .skill-name { font-size: 0.8rem; color: #c4a47c; }
 .skill-char { font-size: 0.68rem; color: #8b5a2b; font-weight: bold; }
+.skill-level { font-size: 0.68rem; color: #7dbf7d; font-weight: bold; }
 .skill-value { font-size: 0.82rem; font-weight: bold; color: #d4af37; }
 
 .skill-search {
