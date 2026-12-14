@@ -41,7 +41,7 @@
         <div class="sidebar-scroll flex flex-col gap-0.5 overflow-auto flex-1" style="padding: 18px 14px">
             <div class="font-heading text-[10px] tracking-[.2em] px-2 pt-1.5 pb-2" style="color: var(--text-faint-alt)">KSIĘGA</div>
 
-            @auth
+            @if($navHasHero)
                 @php
                     $sheetBaseUrl = route('character-sheet.index', ['id' => Auth::user()->getAuthIdentifier()]);
                     $sheetOpen = request()->routeIs('character-sheet.*');
@@ -68,7 +68,9 @@
                         <x-sheet-subnav-link href="{{ $sheetBaseUrl }}#opcje">Opcje</x-sheet-subnav-link>
                     </div>
                 </details>
-            @endauth
+            @elseif($navHasCampaign && !$navIsGm)
+                <x-sidebar-nav-link :route="route('character-sheet.index', ['id' => Auth::user()->getAuthIdentifier()])" pattern="character-sheet.*">Stwórz bohatera</x-sidebar-nav-link>
+            @endif
 
             @php
                 $compendiumOpen = request()->routeIs(['weapons.*', 'armors.*', 'skills-and-talents.*', 'spells.*']);
@@ -184,6 +186,11 @@
             <div class="font-heading text-sm font-bold tracking-[.16em]" style="color: var(--text-body)">BOOK OF GRUDGES</div>
         </div>
         <div class="flex-1">
+            @if($navHasCampaign && !request()->routeIs('session.*'))
+                <div class="flex justify-end px-4 pt-4">
+                    <a href="{{ route('session.index') }}" class="session-link-btn">🗺 Przejdź do sesji</a>
+                </div>
+            @endif
             @yield('content')
         </div>
         <footer class="text-center py-4 text-sm" style="color: var(--text-faint); border-top: 1px solid var(--border-default)">

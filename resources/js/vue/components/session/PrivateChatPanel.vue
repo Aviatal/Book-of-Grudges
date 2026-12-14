@@ -45,6 +45,7 @@
                 </div>
 
                 <RollPicker
+                    :can-test-skills="hasHero"
                     :skills="skills"
                     :characteristics="orderedHeroCharacteristics"
                     :is-loading-skills="isLoadingSkills"
@@ -79,6 +80,7 @@ const props = defineProps<{
     campaignId: number;
     userId: number;
     isGm: boolean;
+    hasHero: boolean;
     isMobile?: boolean;
 }>();
 

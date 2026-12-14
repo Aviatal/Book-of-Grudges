@@ -355,3 +355,25 @@ select option:hover {
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
     background-image: linear-gradient(var(--gold-muted), var(--border-accent-hover));
 }
+
+.session-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 1.1rem;
+    background: #1c1510;
+    border: 1px solid #8b5a2b;
+    border-radius: 6px;
+    color: #d4af37;
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-family: ui-serif, Georgia, serif;
+    text-decoration: none;
+    letter-spacing: 0.04em;
+    transition: background 0.15s, border-color 0.15s;
+}
+.session-link-btn:hover {
+    background: #2c1e0c;
+    border-color: #d4af37;
+    color: #f4d03f;
+}
