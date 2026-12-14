@@ -41,6 +41,24 @@ export const parseDiceRoll = (text: string): DiceRollPayload | null => {
     }
 };
 
+export interface AttackRollPayload {
+    weapon: string;
+    is_ranged: boolean;
+    bonus: number;
+    // Dwie kości przy broni druzgoczącej; `roll` to wyższa z nich
+    rolls?: number[];
+    roll: number;
+    total: number;
+}
+
+export const parseAttackRoll = (text: string): AttackRollPayload | null => {
+    try {
+        return JSON.parse(text) as AttackRollPayload;
+    } catch {
+        return null;
+    }
+};
+
 export const parseRoll = (text: string) => {
     const match = text.match(/Zr \((\d+)\) \+ k10 \[(\d+)\] = (\d+)/);
     return match

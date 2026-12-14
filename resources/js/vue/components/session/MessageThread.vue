@@ -78,6 +78,35 @@
                     >🍀 Wydaj punkt szczęścia i rzuć ponownie</button>
                 </div>
             </div>
+            <div v-else-if="msg.type === 'attack'" class="message-roll-card">
+                <div class="roll-card-header">
+                    <span class="roll-card-icon">{{ parseAttackRoll(msg.text)?.is_ranged ? '🏹' : '⚔️' }}</span>
+                    <span class="roll-card-type">ATAK</span>
+                    <span class="roll-card-time">{{ formatDate(msg.created_at) }}</span>
+                </div>
+                <div class="roll-card-author">{{ msg.author_name }} — {{ parseAttackRoll(msg.text)?.weapon }}</div>
+                <div class="roll-card-breakdown">
+                    <div
+                        v-for="(die, i) in attackDice(msg.text)"
+                        :key="i"
+                        class="roll-die roll-die-d10"
+                        :class="{ 'roll-die-dropped': die.dropped }"
+                    >
+                        <span class="roll-die-value">{{ die.value }}</span>
+                        <span class="roll-die-label">k10</span>
+                    </div>
+                    <span class="roll-op">{{ (parseAttackRoll(msg.text)?.bonus ?? 0) < 0 ? '−' : '+' }}</span>
+                    <div class="roll-die">
+                        <span class="roll-die-value">{{ Math.abs(parseAttackRoll(msg.text)?.bonus ?? 0) }}</span>
+                        <span class="roll-die-label">Broń</span>
+                    </div>
+                    <span class="roll-op">=</span>
+                    <div class="roll-die roll-die-total">
+                        <span class="roll-die-value">{{ parseAttackRoll(msg.text)?.total }}</span>
+                        <span class="roll-die-label">Wynik</span>
+                    </div>
+                </div>
+            </div>
             <div v-else-if="msg.type === 'dice_roll'" class="message-dice-card">
                 <div class="dice-card-header">
                     <span class="dice-card-icon">🎲</span>
@@ -108,7 +137,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue';
 import type { Message } from '../../../types/Message';
-import { parseRoll, parseSkillTest, parseDiceRoll, formatDate, pluralizeLevels } from '../../../utils/chatMessageParsers';
+import { parseRoll, parseAttackRoll, parseSkillTest, parseDiceRoll, formatDate, pluralizeLevels } from '../../../utils/chatMessageParsers';
 
 const props = defineProps<{
     messages: Message[];
@@ -124,6 +153,15 @@ const props = defineProps<{
 const emit = defineEmits<{
     'spend-luck': [messageId: number];
 }>();
+
+// Przy 2k10 liczy się wyższa kość — drugą pokazujemy wyszarzoną (przy remisie dokładnie jedną)
+const attackDice = (text: string): { value: number; dropped: boolean }[] => {
+    const attack = parseAttackRoll(text);
+    if (!attack) return [];
+    const rolls = attack.rolls ?? [attack.roll];
+    const kept = rolls.indexOf(attack.roll);
+    return rolls.map((value, i) => ({ value, dropped: i !== kept }));
+};
 
 // Punkt szczęścia ma sens tylko po ostatnim rzucie bohatera — starsze rzuty już „się wydarzyły".
 const lastOwnSkillTestId = computed(() => {
@@ -237,6 +275,10 @@ watch(() => props.messages.length, async () => {
 .roll-die-d10 {
     border-color: #d4af37;
     background: #1a1500;
+}
+
+.roll-die-dropped {
+    opacity: 0.35;
 }
 
 .roll-die-total {

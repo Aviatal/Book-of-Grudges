@@ -241,6 +241,7 @@ const coins = computed(() => [
 // ── Broń ─────────────────────────────────────────────────────────────────────
 const talents = computed<{ name: string }[]>(() => (props.hero.talents as { name: string }[]) ?? []);
 const heroPower = computed<number>(() => Math.floor(characteristicTotal('K') / 10));
+const hasBrawlTalent = computed<boolean>(() => talents.value.some((t) => t.name === 'Bijatyka'));
 const hasStrongStrikeTalent = computed<boolean>(() => talents.value.some((t) => t.name === 'Silny cios'));
 const hasSharpshooterTalent = computed<boolean>(() => talents.value.some((t) => t.name === 'Strzał precyzyjny'));
 
@@ -249,7 +250,7 @@ const weaponAttack = (weapon: HeroWeapon): number => {
     let attack = weapon.is_ranged ? weapon.power : heroPower.value + weapon.power;
 
     if (
-        weapon.name === 'Bez broni' ||
+        (weapon.name === 'Bez broni' && hasBrawlTalent.value) ||
         (weapon.name !== 'Bez broni' && !weapon.is_ranged && hasStrongStrikeTalent.value) ||
         (attack > 0 && weapon.is_ranged && hasSharpshooterTalent.value)
     ) {
