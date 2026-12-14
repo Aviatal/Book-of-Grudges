@@ -9,6 +9,9 @@
                 <button :class="{ active: activeTool === 'pen' }" @click="activeTool = 'pen'">✏️ Pisak</button>
                 <button :class="{ active: activeTool === 'rect' }" @click="activeTool = 'rect'">⬜ Prostokąt</button>
                 <button :class="{ active: activeTool === 'eraser' }" @click="activeTool = 'eraser'">🧹 Gumka</button>
+                <button v-if="clearableDrawings.length > 0" title="Usuń wszystkie linie i prostokąty" @click="clearAllDrawings">
+                    🗑 Usuń rysunki ({{ clearableDrawings.length }})
+                </button>
             </div>
             <div v-if="activeTool === 'eraser'" class="tool-group">
                 <button
@@ -1149,6 +1152,36 @@ const eraseClickedImage = (shapeId: number): void => {
     axios.delete(`/session/drawings/${shapeId}`).catch((error: unknown) => {
         console.error('Błąd usuwania rysunku', error);
     });
+};
+
+// --- CZYSZCZENIE RYSUNKÓW ---
+// Obrazy (mapy, assety) i mgła zostają, tak samo jak zawartość zablokowanych i ukrytych warstw
+const clearableDrawings = computed(() => {
+    const openLayers = mapLayers.value.filter(l => l.visible && !l.locked).map(l => l.id);
+    return drawings.value.filter(d => ['pen', 'rect', 'circle'].includes(d.type) && openLayers.includes(d.layer));
+});
+
+const clearAllDrawings = async (): Promise<void> => {
+    const result = await window.customSwal.fire({
+        title: 'Usunąć wszystkie rysunki?',
+        text: 'Znikną linie i prostokąty ze wszystkich odblokowanych, widocznych warstw. Tego nie da się cofnąć.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Usuń',
+        cancelButtonText: 'Anuluj',
+    });
+    if (!result.isConfirmed) return;
+
+    const ids = clearableDrawings.value.map(d => d.id);
+    clearDrawingSelection();
+    drawings.value = drawings.value.filter(d => !ids.includes(d.id));
+
+    try {
+        await Promise.all(ids.map(id => axios.delete(`/session/drawings/${id}`)));
+    } catch (error: unknown) {
+        console.error('Błąd usuwania rysunków', error);
+        await fetchDrawings();
+    }
 };
 
 const setActiveLayer = (layerId: DrawingLayerId | 'tokens'): void => {
