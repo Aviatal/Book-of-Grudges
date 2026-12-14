@@ -50,33 +50,7 @@ class CombatController extends Controller
             'token_ids.*' => ['integer'],
         ]);
 
-        $tokens = Token::with(['hero.characteristic'])
-            ->where('campaign_id', $this->currentCampaign()->id())
-            ->whereIn('id', $request->input('token_ids'))
-            ->where('on_map', true)
-            ->get();
-
-        $participants = $tokens->map(function (Token $token): array {
-            $isNpc = is_null($token->hero_id);
-
-            if ($isNpc) {
-                $zr = (int) ($token->sheet['characteristics']['Zr'] ?? 0);
-            } else {
-                $char = $token->hero?->characteristic['Zr'] ?? null;
-                $zr   = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
-            }
-
-            return [
-                'token_id'   => $token->id,
-                'name'       => $token->name,
-                'image_url'  => $token->image ? $token->image_url : null,
-                'is_npc'     => $isNpc,
-                'hero_id'    => $token->hero_id,
-                'zr'         => $zr,
-                'initiative' => null,
-                'roll'       => null,
-            ];
-        })->values()->toArray();
+        $participants = $this->participantsFromTokens($request->input('token_ids'));
 
         $state = [
             'active'        => true,
@@ -257,6 +231,145 @@ class CombatController extends Controller
         } else {
             // Cofnięcie — nie wychodzimy poza rundę
             $state['current_index'] = max(0, $state['current_index'] - 1);
+        }
+
+        Cache::put($this->cacheKey(self::CACHE_KEY), $state, self::CACHE_TTL);
+        broadcast(new CombatEvent('updated', $state, $this->currentCampaign()->id()));
+
+        return response()->json($state);
+    }
+
+    // ── POST /session/combat/participants ────────────────────────────────────
+    // MG dołącza tokeny z mapy do trwającej walki
+    public function addParticipants(Request $request): JsonResponse
+    {
+        $this->abortUnlessGm();
+
+        $request->validate([
+            'token_ids'   => ['required', 'array', 'min:1'],
+            'token_ids.*' => ['integer'],
+        ]);
+
+        $state = Cache::get($this->cacheKey(self::CACHE_KEY));
+        if (!$state || !($state['active'] ?? false)) {
+            return response()->json(['error' => 'Brak aktywnej walki'], Response::HTTP_NOT_FOUND);
+        }
+
+        $present = array_column($state['participants'], 'token_id');
+        $added   = $this->participantsFromTokens(array_diff($request->input('token_ids'), $present));
+
+        if ($added === []) {
+            return response()->json(
+                ['error' => 'Brak nowych tokenów do dodania'],
+                Response::HTTP_UNPROCESSABLE_ENTITY
+            );
+        }
+
+        // W fazie walki nowy uczestnik od razu rzuca, żeby nie cofać wszystkich do fazy inicjatywy
+        $inTurnPhase = $this->allRolled($state['participants']);
+        $currentId   = $state['participants'][$state['current_index']]['token_id'] ?? null;
+
+        if ($inTurnPhase) {
+            foreach ($added as &$p) {
+                $roll            = random_int(1, 10);
+                $p['roll']       = $roll;
+                $p['initiative'] = $p['zr'] + $roll;
+            }
+            unset($p);
+        }
+
+        $state['participants'] = $this->sortParticipants([...$state['participants'], ...$added]);
+
+        if ($inTurnPhase) {
+            // Tura zostaje u tej samej postaci, nawet jeśli ktoś wskoczył przed nią
+            $state['current_index'] = (int) array_search($currentId, array_column($state['participants'], 'token_id'), true);
+        }
+
+        Cache::put($this->cacheKey(self::CACHE_KEY), $state, self::CACHE_TTL);
+        broadcast(new CombatEvent('updated', $state, $this->currentCampaign()->id()));
+
+        if ($inTurnPhase) {
+            foreach ($added as $p) {
+                $text    = "🎲 Dołącza do walki: Zr ({$p['zr']}) + k10 [{$p['roll']}] = {$p['initiative']}";
+                $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll');
+                broadcast(new MessageSentEvent($message, $this->currentCampaign()->id()));
+            }
+        }
+
+        return response()->json($state);
+    }
+
+    // ── PATCH /session/combat/participants/{tokenId} ─────────────────────────
+    // MG ręcznie ustawia inicjatywę uczestnika (zastępuje wynik rzutu)
+    public function setInitiative(Request $request, int $tokenId): JsonResponse
+    {
+        $this->abortUnlessGm();
+
+        $request->validate(['initiative' => ['required', 'integer', 'min:0', 'max:999']]);
+
+        $state = Cache::get($this->cacheKey(self::CACHE_KEY));
+        if (!$state || !($state['active'] ?? false)) {
+            return response()->json(['error' => 'Brak aktywnej walki'], Response::HTTP_NOT_FOUND);
+        }
+
+        $index = array_search($tokenId, array_column($state['participants'], 'token_id'), true);
+        if ($index === false) {
+            return response()->json(['error' => 'Brak uczestnika'], Response::HTTP_NOT_FOUND);
+        }
+
+        $inTurnPhase = $this->allRolled($state['participants']);
+        $currentId   = $state['participants'][$state['current_index']]['token_id'] ?? null;
+
+        $state['participants'][$index]['initiative'] = $request->integer('initiative');
+        $state['participants'][$index]['roll']       = null;
+        $state['participants'] = $this->sortParticipants($state['participants']);
+
+        if ($inTurnPhase) {
+            $state['current_index'] = (int) array_search($currentId, array_column($state['participants'], 'token_id'), true);
+        }
+
+        Cache::put($this->cacheKey(self::CACHE_KEY), $state, self::CACHE_TTL);
+        broadcast(new CombatEvent('updated', $state, $this->currentCampaign()->id()));
+
+        return response()->json($state);
+    }
+
+    // ── DELETE /session/combat/participants/{tokenId} ────────────────────────
+    // MG usuwa uczestnika z trwającej walki (token zostaje na mapie)
+    public function removeParticipant(int $tokenId): JsonResponse
+    {
+        $this->abortUnlessGm();
+
+        $state = Cache::get($this->cacheKey(self::CACHE_KEY));
+        if (!$state || !($state['active'] ?? false)) {
+            return response()->json(['error' => 'Brak aktywnej walki'], Response::HTTP_NOT_FOUND);
+        }
+
+        $index = array_search($tokenId, array_column($state['participants'], 'token_id'), true);
+        if ($index === false) {
+            return response()->json(['error' => 'Brak uczestnika'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (count($state['participants']) === 1) {
+            return response()->json(
+                ['error' => 'To ostatni uczestnik — zakończ walkę'],
+                Response::HTTP_UNPROCESSABLE_ENTITY
+            );
+        }
+
+        $inTurnPhase = $this->allRolled($state['participants']);
+        array_splice($state['participants'], $index, 1);
+
+        if ($inTurnPhase) {
+            if ($index < $state['current_index']) {
+                $state['current_index']--;
+            } elseif ($state['current_index'] >= count($state['participants'])) {
+                // Usunięto ostatniego w kolejce w jego turze → nowa runda
+                $state['round']++;
+                $state['current_index'] = 0;
+            }
+        } else {
+            $state['current_index'] = 0;
         }
 
         Cache::put($this->cacheKey(self::CACHE_KEY), $state, self::CACHE_TTL);
@@ -501,6 +614,46 @@ class CombatController extends Controller
     {
         $user = auth()->user();
         abort_unless($this->currentCampaign()->isGm() || $hero->user_id === $user?->id, 403);
+    }
+
+    /**
+     * Uczestnicy walki zbudowani z tokenów stojących na mapie bieżącej kampanii.
+     */
+    private function participantsFromTokens(array $tokenIds): array
+    {
+        return Token::with(['hero.characteristic'])
+            ->where('campaign_id', $this->currentCampaign()->id())
+            ->whereIn('id', $tokenIds)
+            ->where('on_map', true)
+            ->get()
+            ->map(function (Token $token): array {
+                $isNpc = is_null($token->hero_id);
+
+                if ($isNpc) {
+                    $zr = (int) ($token->sheet['characteristics']['Zr'] ?? 0);
+                } else {
+                    $char = $token->hero?->characteristic['Zr'] ?? null;
+                    $zr   = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
+                }
+
+                return [
+                    'token_id'   => $token->id,
+                    'name'       => $token->name,
+                    'image_url'  => $token->image ? $token->image_url : null,
+                    'is_npc'     => $isNpc,
+                    'hero_id'    => $token->hero_id,
+                    'zr'         => $zr,
+                    'initiative' => null,
+                    'roll'       => null,
+                ];
+            })
+            ->values()
+            ->toArray();
+    }
+
+    private function allRolled(array $participants): bool
+    {
+        return array_all($participants, static fn(array $p): bool => $p['initiative'] !== null);
     }
 
     private function sortParticipants(array $participants): array
