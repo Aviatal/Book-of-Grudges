@@ -29,7 +29,7 @@
                             <template v-slot:item="{ props, item }">
                                 <v-list-item v-bind="props" class="wfrp-list-item">
                                     <template v-slot:append>
-                                        <span class="sub-text">{{ item.raw.class }}</span>
+                                        <span class="sub-text">{{ item.class }}</span>
                                     </template>
                                 </v-list-item>
                             </template>
@@ -55,19 +55,19 @@
                         >
                             <template v-slot:selection="{ item }">
                                 <span style="color: var(--text-body)">
-                                    <template v-if="item.raw.tradeable_type === 'App\\Models\\Armor'">
-                                        {{ item.raw.tradeable.category }} -
+                                    <template v-if="item.tradeable_type === 'App\\Models\\Armor'">
+                                        {{ item.tradeable.category }} -
                                     </template>
-                                    {{ item.raw.tradeable.name }}
+                                    {{ item.tradeable.name }}
                                 </span>
                             </template>
 
                             <template v-slot:item="{ props, item }">
                                 <v-list-item v-bind="props" class="wfrp-list-item">
                                     <v-list-item-title>
-                                        <span v-if="item.raw.tradeable_type === 'App\\Models\\Armor'"
+                                        <span v-if="item.tradeable_type === 'App\\Models\\Armor'"
                                               style="color: var(--text-faint); font-size: 0.9em;">
-                                            {{ item.raw.tradeable.category }}
+                                            {{ item.tradeable.category }}
                                         </span>
                                     </v-list-item-title>
                                 </v-list-item>
