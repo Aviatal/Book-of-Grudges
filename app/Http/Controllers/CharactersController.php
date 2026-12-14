@@ -11,6 +11,7 @@ use App\Models\Hero;
 use App\Models\HeroInventory;
 use App\Models\Talent;
 use App\Models\Weapon;
+use App\Http\Requests\HeroWeaponRequest;
 use App\Repositories\HeroesRepository;
 use App\Services\CreateCharacterService;
 use App\Services\FortunePointSatisfactionService;
@@ -129,7 +130,7 @@ class CharactersController extends Controller
         return response()->json(['message' => 'Udało się zakutalizować cechę bohatera', 'changeCurrentWounds' => $changeCurrentWounds, 'spentExperience' => $expNeeded, 'developedValue' => $developedValue]);
     }
 
-    public function addWeapon(Request $request, Hero $hero)
+    public function addWeapon(HeroWeaponRequest $request, Hero $hero)
     {
         $weapon = Weapon::query()->find($request->get('weaponId'));
         try {
@@ -139,9 +140,11 @@ class CharactersController extends Controller
         } catch (\Throwable $exception) {
             return response()->json(['message' => $exception->getMessage()], 500);
         }
-        $hero->weapons()->syncWithoutDetaching([
-            $weapon->id => ['additional_weapon_name' => $request->get('additionalWeaponName')]
-        ]);
+        $pivot = [
+            'additional_weapon_name' => $request->validated('additionalWeaponName'),
+            'damage_bonus' => (int) $request->validated('damageBonus', 0),
+        ];
+        $hero->weapons()->syncWithoutDetaching([$weapon->id => $pivot]);
 
         return response()->json(collect([
             'id' => $weapon->id,
@@ -153,18 +156,27 @@ class CharactersController extends Controller
             'short_range' => $weapon->short_range,
             'long_range' => $weapon->long_range,
             'reload_time' => $weapon->reload_time,
+            'add_hero_power' => $weapon->add_hero_power,
             'traits' => $weapon->traits,
-            'pivot' => [
-                'additional_weapon_name' => $request->get('additionalWeaponName')
-            ]
+            'pivot' => $pivot,
         ]));
     }
 
-    public function editWeapon(Request $request, Hero $hero)
+    public function editWeapon(HeroWeaponRequest $request, Hero $hero)
     {
-        $hero->weapons()->syncWithoutDetaching([
-            $request->get('weapon')['id'] => ['additional_weapon_name' => $request->get('additionalWeaponName')]
-        ]);
+        $attributes = $request->safe()->only(['additionalWeaponName', 'damageBonus']);
+        $columns = [
+            'additionalWeaponName' => 'additional_weapon_name',
+            'damageBonus' => 'damage_bonus',
+        ];
+        $pivot = [];
+        foreach ($attributes as $key => $value) {
+            $pivot[$columns[$key]] = $value;
+        }
+
+        if ($pivot !== []) {
+            $hero->weapons()->updateExistingPivot($request->validated('weaponId'), $pivot);
+        }
 
         return response()->json(['message' => 'Pomyślnie zedytowano broń']);
     }
@@ -180,11 +192,19 @@ class CharactersController extends Controller
     public function unequipWeapon(Request $request, Hero $hero)
     {
         $weapon = $request->get('weapon');
-        $hero->weapons()->detach($weapon['id']);
+        $equipped = $hero->weapons()->findOrFail($weapon['id']);
+        $description = collect([
+            $equipped->pivot->additional_weapon_name,
+            $equipped->pivot->damage_bonus !== 0
+                ? sprintf('bonus do ataku %+d', $equipped->pivot->damage_bonus)
+                : null,
+        ])->filter()->implode(', ');
+
+        $hero->weapons()->detach($equipped->id);
         $newInventoryItem = $hero->inventory()->create([
             'name' => $weapon['name'],
             'loading' => $weapon['loading'],
-            'description' => $weapon['pivot']['additional_weapon_name']
+            'description' => $description ?: null
         ]);
 
         return response()->json(['message' => 'Pomyślnie schowano broń do ekwipunku', 'inventory' => $newInventoryItem]);

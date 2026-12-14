@@ -30,6 +30,17 @@
                                 variant="filled"
                             ></v-text-field>
                         </v-col>
+                        <v-col cols="12">
+                            <v-text-field
+                                v-model.number="newWeapon.damageBonus"
+                                label="Bonus do ataku (np. 1, 2)"
+                                type="number"
+                                min="-10"
+                                max="10"
+                                class="custom-input"
+                                variant="filled"
+                            ></v-text-field>
+                        </v-col>
                     </v-row>
                 </v-card-text>
             </template>
@@ -49,7 +60,7 @@
 <script setup lang="ts">
 import {defineProps, ref, watch} from 'vue'
 import {useToast} from "vue-toast-notification";
-import {Weapon} from "@/types/Weapon";
+import type {Weapon} from "../../../types/Weapon";
 
 const toast = useToast();
 const props = defineProps<{
@@ -61,16 +72,20 @@ const emits = defineEmits<{
 interface NewWeapon {
     weaponId: number | null;
     additionalWeaponName: string;
+    damageBonus: number;
 }
+
+const emptyWeapon = (): NewWeapon => ({
+    weaponId: null,
+    additionalWeaponName: '',
+    damageBonus: 0,
+});
 
 
 const dialog = ref<boolean>(false);
 const weapons = ref<any[]>([]);
 const isLoading = ref<boolean>(false);
-const newWeapon = ref<NewWeapon>({
-    weaponId: null,
-    additionalWeaponName: ''
-});
+const newWeapon = ref<NewWeapon>(emptyWeapon());
 
 const getWeapons = (): void => {
     isLoading.value = true;
@@ -89,10 +104,13 @@ const getWeapons = (): void => {
 };
 const addWeapon = (): void => {
     axios
-        .post('karta-postaci/' + props.heroId + '/add-weapon', newWeapon.value)
+        .post('karta-postaci/' + props.heroId + '/add-weapon', {
+            ...newWeapon.value,
+            damageBonus: Number(newWeapon.value.damageBonus) || 0,
+        })
         .then((response) => {
             dialog.value = false;
-            newWeapon.value = {weaponId: null, additionalWeaponName: ''};
+            newWeapon.value = emptyWeapon();
             toast.success('Pomyślnie dodano broń')
             emits('weaponAdded', response.data)
         })

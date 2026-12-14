@@ -41,6 +41,18 @@
                             {{ trait.name }}<span v-if="index < item.traits.length - 1">, </span>
                         </span>
                     </template>
+                    <template v-slot:item.damage_bonus="{ item }">
+                        <input
+                            :value="item.pivot.damage_bonus ?? 0"
+                            type="number"
+                            min="-10"
+                            max="10"
+                            step="1"
+                            class="weapon-input weapon-input--number"
+                            aria-label="Bonus do ataku"
+                            @change="changeDamageBonus(item, $event)"
+                        >
+                    </template>
                     <template v-slot:item.attack_bonus="{ item }">
                         {{ weaponPower(item) }}
                     </template>
@@ -73,6 +85,18 @@
                     hide-default-footer
                     no-data-text="Nie posiadasz broni strzeleckiej"
                 >
+                    <template v-slot:item.damage_bonus="{ item }">
+                        <input
+                            :value="item.pivot.damage_bonus ?? 0"
+                            type="number"
+                            min="-10"
+                            max="10"
+                            step="1"
+                            class="weapon-input weapon-input--number"
+                            aria-label="Bonus do ataku"
+                            @change="changeDamageBonus(item, $event)"
+                        >
+                    </template>
                     <template v-slot:item.attack_bonus="{ item }">
                         {{ weaponPower(item) }}
                     </template>
@@ -150,6 +174,7 @@ const toast = useToast();
 const coldWeaponHeaders = ref<TableHeader[]>([
     {title: 'Broń', align: 'start', sortable: false, value: 'name'},
     {title: 'Nazwa', align: 'start', sortable: false, value: 'additional_weapon_name'},
+    {title: 'Bonus do ataku', align: 'start', sortable: false, value: 'damage_bonus'},
     {title: 'Atak', align: 'start', sortable: false, value: 'attack_bonus'},
     {title: 'Siła', align: 'start', sortable: false, value: 'power'},
     {title: 'Cechy', align: 'start', sortable: false, value: 'traits'},
@@ -158,6 +183,7 @@ const coldWeaponHeaders = ref<TableHeader[]>([
 const rangedWeaponHeaders = ref<TableHeader[]>([
     {title: 'Broń', align: 'start', sortable: false, value: 'name'},
     {title: 'Nazwa', align: 'start', sortable: false, value: 'additional_weapon_name'},
+    {title: 'Bonus do ataku', align: 'start', sortable: false, value: 'damage_bonus'},
     {title: 'Atak', align: 'start', sortable: false, value: 'attack_bonus'},
     {title: 'Siła', align: 'start', sortable: false, value: 'power'},
     {title: 'Zasięg', align: 'start', sortable: false, value: 'range'},
@@ -217,9 +243,20 @@ const unequip = (weapon: Weapon, index: number) => {
         })
 };
 
+const changeDamageBonus = (weapon: Weapon, event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const bonus = Math.max(-10, Math.min(10, Math.trunc(Number(input.value) || 0)));
+    input.value = String(bonus);
+    weapon.pivot.damage_bonus = bonus;
+    updateWeapon(weapon);
+};
 const updateWeapon = (weapon: Weapon) => {
     axios
-        .post('karta-postaci/' + props.heroId + '/edit-weapon', {weapon: weapon})
+        .post('karta-postaci/' + props.heroId + '/edit-weapon', {
+            weaponId: weapon.id,
+            additionalWeaponName: weapon.pivot.additional_weapon_name,
+            damageBonus: weapon.pivot.damage_bonus ?? 0,
+        })
         .then(response => {
             toast.success(response.data.message)
         })
@@ -245,7 +282,7 @@ const weaponPower = (weapon: Weapon) => {
         weaponPower++;
     }
 
-    return weaponPower
+    return weaponPower + (weapon.pivot.damage_bonus ?? 0)
 }
 </script>
 <style scoped>
@@ -269,6 +306,18 @@ const weaponPower = (weapon: Weapon) => {
     background: linear-gradient(90deg, var(--border-default), transparent);
 }
 
+.weapon-input {
+    background: var(--bg-inset);
+    border: 1px solid var(--border-default);
+    border-radius: 2px;
+    color: var(--text-body);
+    padding: 4px 6px;
+}
+
+.weapon-input--number {
+    width: 64px;
+}
+
 .trait-pill {
     display: inline-block;
     border: 1px solid var(--border-frame);
@@ -286,7 +335,7 @@ const weaponPower = (weapon: Weapon) => {
 }
 
 .custom-table :deep(table) {
-    min-width: 820px;
+    min-width: 940px;
 }
 
 .custom-table .v-data-table thead {
