@@ -1,6 +1,6 @@
 <template>
     <div class="chat-actions">
-        <button class="roll-btn" @click="toggleSkillPicker" :disabled="disabled" :class="{ active: showSkillPicker }">
+        <button v-if="canTestSkills" class="roll-btn" @click="toggleSkillPicker" :disabled="disabled" :class="{ active: showSkillPicker }">
             🎯 Test umiejętności
         </button>
         <button class="roll-btn" @click="showDicePicker = !showDicePicker; if(showDicePicker) showSkillPicker = false" :disabled="disabled" :class="{ active: showDicePicker }">
@@ -111,6 +111,8 @@ const props = defineProps<{
     characteristics: { key: string; val: number }[];
     isLoadingSkills: boolean;
     disabled?: boolean;
+    // Testy cech i umiejętności liczą się z karty bohatera — bez niego zostają same kości
+    canTestSkills: boolean;
 }>();
 
 const emit = defineEmits<{

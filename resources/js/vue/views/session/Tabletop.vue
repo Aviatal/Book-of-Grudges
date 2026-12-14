@@ -105,6 +105,7 @@
                 :characteristics="orderedHeroCharacteristics"
                 :is-loading-skills="isLoadingSkills"
                 :disabled="isRollingSkill || isRollingDice"
+                :can-test-skills="heroId > 0"
                 @ensure-skills-loaded="ensureSkillsLoaded"
                 @roll-characteristic="rollCharacteristic"
                 @roll-skill="rollSkill"
@@ -116,7 +117,7 @@
             </RollPicker>
         </FloatingPanel>
 
-        <PrivateChatPanel :campaign-id="campaignId" :user-id="userId" :is-gm="isGm" :is-mobile="isMobile" />
+        <PrivateChatPanel :campaign-id="campaignId" :user-id="userId" :is-gm="isGm" :has-hero="heroId > 0" :is-mobile="isMobile" />
 
         <!-- Panel warstw -->
         <FloatingPanel
