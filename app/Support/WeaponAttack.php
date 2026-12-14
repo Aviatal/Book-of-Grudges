@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Hero;
 use App\Models\Weapon;
+use Illuminate\Support\Str;
 
 /**
  * Bonus ataku bronią bohatera — to samo, co kolumna „Atak” na karcie postaci
@@ -16,9 +17,10 @@ class WeaponAttack
      * nie wie, która jest runda ani jak trzymana jest broń. „Ciężki” ma pierwszeństwo przed cechą
      * „Druzgoczący” (kopia i lanca mają obie, a druzgoczące są tylko w pierwszej rundzie).
      */
-    public static function crushingCondition(Weapon $weapon): ?string
+    public static function crushingCondition(Hero $hero, Weapon $weapon): ?string
     {
         return match (true) {
+            !self::isTrainedFor($hero, $weapon) => null,
             $weapon->traits->contains('name', 'Ciężki') => 'first_round',
             $weapon->traits->contains('name', 'Specjalny (halabarda)') => 'two_handed',
             default => null,
@@ -28,13 +30,38 @@ class WeaponAttack
     /**
      * Broń druzgocząca rzuca 2k10 na obrażenia i bierze wyższy wynik.
      */
-    public static function isCrushing(Weapon $weapon, bool $conditionMet): bool
+    public static function isCrushing(Hero $hero, Weapon $weapon, bool $conditionMet): bool
     {
-        if (self::crushingCondition($weapon) !== null) {
+        // Bez wyszkolenia broń specjalna traci swoje cechy
+        if (!self::isTrainedFor($hero, $weapon)) {
+            return false;
+        }
+
+        if (self::crushingCondition($hero, $weapon) !== null) {
             return $conditionMet;
         }
 
         return $weapon->traits->contains('name', 'Druzgoczący');
+    }
+
+    /**
+     * Broń spoza kategorii „zwykła” wymaga zdolności „Broń specjalna” z tą specjalizacją.
+     * Specjalizacja to wolny tekst, stąd porównanie bez wielkości liter i polskich znaków,
+     * po początku słowa („korbacze” dla kategorii „korbacz”).
+     */
+    private static function isTrainedFor(Hero $hero, Weapon $weapon): bool
+    {
+        $normalize = fn (?string $value): string => Str::lower(Str::ascii(trim((string) $value)));
+        $category = $normalize($weapon->category);
+
+        if ($category === '' || $category === 'zwykla') {
+            return true;
+        }
+
+        return $hero->talents->contains(
+            fn ($talent): bool => $talent->name === 'Broń specjalna'
+                && str_starts_with($normalize($talent->pivot->additional_talent_name), $category),
+        );
     }
 
     /**

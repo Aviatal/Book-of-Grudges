@@ -99,9 +99,31 @@ class ChatAttackRollTest extends TestCase
         $this->assertCount(2, $roll($lance, true)['rolls']);
     }
 
-    private function weaponWithTraits(string $name, array $traits): Weapon
+    public function test_special_weapon_is_not_crushing_without_the_matching_talent(): void
     {
-        $weapon = Weapon::create(['name' => $name, 'is_ranged' => 0, 'power' => 0]);
+        $halberd = $this->weaponWithTraits('Halabarda', ['Specjalny (halabarda)'], 'dwuręczna');
+        $flail = $this->weaponWithTraits('Korbacz', ['Druzgoczący'], 'korbacz');
+        $talentId = $this->talent('Broń specjalna');
+        // Zdolność na inną kategorię nie wystarcza do halabardy
+        $this->hero->talents()->attach($talentId, ['additional_talent_name' => 'korbacze']);
+        $service = app(ChatService::class);
+        $dice = fn (Weapon $weapon): int => count(json_decode(
+            $service->rollAttack($this->user, $weapon->id, $this->campaign->id, true)->text,
+            true,
+        )['rolls']);
+        $condition = fn (): ?string => collect($service->getWeaponsForHero($this->user, $this->campaign->id))
+            ->firstWhere('id', $halberd->id)['crushing_condition'];
+
+        $this->assertSame([1, 2, null], [$dice($halberd), $dice($flail), $condition()]);
+
+        $this->hero->talents()->attach($talentId, ['additional_talent_name' => 'Dwuręczna']);
+
+        $this->assertSame([2, 'two_handed'], [$dice($halberd), $condition()]);
+    }
+
+    private function weaponWithTraits(string $name, array $traits, string $category = 'zwykła'): Weapon
+    {
+        $weapon = Weapon::create(['name' => $name, 'is_ranged' => 0, 'power' => 0, 'category' => $category]);
         foreach ($traits as $trait) {
             $id = WeaponTrait::where('name', $trait)->value('id')
                 ?? WeaponTrait::query()->insertGetId(['name' => $trait, 'description' => 'x']);
