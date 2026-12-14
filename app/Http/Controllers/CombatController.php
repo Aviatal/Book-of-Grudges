@@ -299,6 +299,41 @@ class CombatController extends Controller
         return response()->json($state);
     }
 
+    // ── PATCH /session/combat/participants/{tokenId} ─────────────────────────
+    // MG ręcznie ustawia inicjatywę uczestnika (zastępuje wynik rzutu)
+    public function setInitiative(Request $request, int $tokenId): JsonResponse
+    {
+        $this->abortUnlessGm();
+
+        $request->validate(['initiative' => ['required', 'integer', 'min:0', 'max:999']]);
+
+        $state = Cache::get($this->cacheKey(self::CACHE_KEY));
+        if (!$state || !($state['active'] ?? false)) {
+            return response()->json(['error' => 'Brak aktywnej walki'], Response::HTTP_NOT_FOUND);
+        }
+
+        $index = array_search($tokenId, array_column($state['participants'], 'token_id'), true);
+        if ($index === false) {
+            return response()->json(['error' => 'Brak uczestnika'], Response::HTTP_NOT_FOUND);
+        }
+
+        $inTurnPhase = $this->allRolled($state['participants']);
+        $currentId   = $state['participants'][$state['current_index']]['token_id'] ?? null;
+
+        $state['participants'][$index]['initiative'] = $request->integer('initiative');
+        $state['participants'][$index]['roll']       = null;
+        $state['participants'] = $this->sortParticipants($state['participants']);
+
+        if ($inTurnPhase) {
+            $state['current_index'] = (int) array_search($currentId, array_column($state['participants'], 'token_id'), true);
+        }
+
+        Cache::put($this->cacheKey(self::CACHE_KEY), $state, self::CACHE_TTL);
+        broadcast(new CombatEvent('updated', $state, $this->currentCampaign()->id()));
+
+        return response()->json($state);
+    }
+
     // ── DELETE /session/combat/participants/{tokenId} ────────────────────────
     // MG usuwa uczestnika z trwającej walki (token zostaje na mapie)
     public function removeParticipant(int $tokenId): JsonResponse

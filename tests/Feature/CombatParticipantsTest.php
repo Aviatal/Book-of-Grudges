@@ -87,6 +87,18 @@ class CombatParticipantsTest extends TestCase
             ->assertJsonPath('round', 2);
     }
 
+    public function test_gm_overrides_initiative_and_current_turn_stays(): void
+    {
+        [$a, $b, $c] = [$this->token('A', 90), $this->token('B', 50), $this->token('C', 10)];
+        $this->startRolled([$a, $b, $c]);
+
+        $this->patchJson("/session/combat/participants/{$c->id}", ['initiative' => 200])
+            ->assertOk()
+            ->assertJsonPath('participants.0.token_id', $c->id)
+            ->assertJsonPath('participants.0.roll', null)
+            ->assertJsonPath('current_index', 1);
+    }
+
     public function test_last_participant_cannot_be_removed(): void
     {
         $token = $this->token('Zbój', 30);
@@ -110,6 +122,7 @@ class CombatParticipantsTest extends TestCase
 
         $this->postJson('/session/combat/participants', ['token_ids' => [$token->id]])->assertForbidden();
         $this->deleteJson("/session/combat/participants/{$token->id}")->assertForbidden();
+        $this->patchJson("/session/combat/participants/{$token->id}", ['initiative' => 50])->assertForbidden();
     }
 
     private function token(string $name, int $agility): Token

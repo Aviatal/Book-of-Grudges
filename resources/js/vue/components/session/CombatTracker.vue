@@ -30,10 +30,27 @@
         <div class="combat-inner">
         <!-- ── Brak walki (MG może zacząć) ─────────────────────────────── -->
         <div v-if="!state" class="combat-idle">
-            <p class="combat-idle-hint">{{ mapTokens.length }} tokenów na mapie</p>
+            <p class="combat-idle-hint">
+                Uczestnicy: {{ selectedTokenIds.length }} z {{ mapTokens.length }} tokenów na mapie
+            </p>
+            <template v-if="mapTokens.length > 0">
+                <button class="combat-select-all" @click="toggleAll">
+                    {{ excludedIds.size === 0 ? 'Odznacz wszystkich' : 'Zaznacz wszystkich' }}
+                </button>
+                <div class="combat-select">
+                    <label v-for="token in mapTokens" :key="token.id" class="combat-select-item">
+                        <input
+                            type="checkbox"
+                            :checked="!excludedIds.has(token.id)"
+                            @change="toggleToken(token.id)"
+                        />
+                        <span>{{ token.name }}</span>
+                    </label>
+                </div>
+            </template>
             <button
                 class="combat-start-btn"
-                :disabled="mapTokens.length === 0 || isSubmitting"
+                :disabled="selectedTokenIds.length === 0 || isSubmitting"
                 @click="startCombat"
             >⚔️ Rozpocznij walkę</button>
         </div>
@@ -74,13 +91,33 @@
                             </span>
                         </div>
                         <span v-if="p.initiative !== null" class="combat-init-detail">
-                            Zr{{ p.zr }}&nbsp;+&nbsp;[{{ p.roll }}]
+                            <template v-if="p.roll !== null">Zr{{ p.zr }}&nbsp;+&nbsp;[{{ p.roll }}]</template>
+                            <template v-else>ustawiona ręcznie</template>
                         </span>
                     </div>
 
                     <!-- Inicjatywa lub akcja rzutu -->
                     <div class="combat-right">
-                        <span v-if="p.initiative !== null" class="combat-init-value">
+                        <input
+                            v-if="editingId === p.token_id"
+                            v-model="editValue"
+                            v-focus
+                            class="combat-init-input"
+                            type="number"
+                            min="0"
+                            max="999"
+                            :aria-label="`Inicjatywa: ${p.name}`"
+                            @keydown.enter="saveInitiative"
+                            @keydown.esc="editingId = null"
+                            @blur="saveInitiative"
+                        />
+                        <button
+                            v-else-if="p.initiative !== null && canDraw"
+                            class="combat-init-value combat-init-edit"
+                            title="Zmień inicjatywę"
+                            @click="startEdit(p)"
+                        >{{ p.initiative }}</button>
+                        <span v-else-if="p.initiative !== null" class="combat-init-value">
                             {{ p.initiative }}
                         </span>
                         <template v-else>
@@ -222,6 +259,12 @@ const emit = defineEmits<{
 const state        = ref<CombatState | null>(null);
 const isSubmitting = ref(false);
 const addOpen      = ref(false);
+/** Odznaczone przy starcie — nowy token na mapie jest domyślnie zaznaczony */
+const excludedIds  = ref(new Set<number>());
+const editingId    = ref<number | null>(null);
+const editValue    = ref<number | string>('');
+
+const vFocus = { mounted: (el: HTMLInputElement) => { el.focus(); el.select(); } };
 
 // ── Computed ─────────────────────────────────────────────────────────────────
 
@@ -250,14 +293,26 @@ const availableTokens = computed(() => {
     return props.mapTokens.filter(t => !inCombat.has(t.id));
 });
 
+const selectedTokenIds = computed(() =>
+    props.mapTokens.filter(t => !excludedIds.value.has(t.id)).map(t => t.id)
+);
+
+const toggleToken = (tokenId: number): void => {
+    if (!excludedIds.value.delete(tokenId)) excludedIds.value.add(tokenId);
+};
+
+const toggleAll = (): void => {
+    excludedIds.value = new Set(excludedIds.value.size === 0 ? props.mapTokens.map(t => t.id) : []);
+};
+
 // ── Metody API ────────────────────────────────────────────────────────────────
 
 const startCombat = async (): Promise<void> => {
-    if (isSubmitting.value || props.mapTokens.length === 0) return;
+    if (isSubmitting.value || selectedTokenIds.value.length === 0) return;
     isSubmitting.value = true;
     try {
         const { data } = await axios.post<CombatState>('/session/combat/start', {
-            token_ids: props.mapTokens.map(t => t.id),
+            token_ids: selectedTokenIds.value,
         });
         state.value = data;
     } catch (e) {
@@ -342,6 +397,28 @@ const addParticipants = async (tokenIds: number[]): Promise<void> => {
         console.error('Błąd dodawania do walki', e);
     } finally {
         isSubmitting.value = false;
+    }
+};
+
+const startEdit = (p: CombatParticipant): void => {
+    editingId.value = p.token_id;
+    editValue.value = p.initiative ?? '';
+};
+
+const saveInitiative = async (): Promise<void> => {
+    const tokenId = editingId.value;
+    if (tokenId === null) return; // Enter i blur wywołują zapis — liczy się pierwszy
+    editingId.value = null;
+
+    const initiative = Number(editValue.value);
+    const current = participants.value.find(p => p.token_id === tokenId)?.initiative;
+    if (editValue.value === '' || !Number.isInteger(initiative) || initiative === current) return;
+
+    try {
+        const { data } = await axios.patch<CombatState>(`/session/combat/participants/${tokenId}`, { initiative });
+        state.value = data;
+    } catch (e) {
+        console.error('Błąd zmiany inicjatywy', e);
     }
 };
 
@@ -458,7 +535,36 @@ onUnmounted(() => {
     margin: 0;
 }
 
+.combat-select-all {
+    align-self: flex-start;
+    background: none;
+    border: none;
+    color: #8b5a2b;
+    font-family: inherit;
+    font-size: 0.68rem;
+    cursor: pointer;
+    padding: 0;
+}
+.combat-select-all:hover { color: #d4af37; }
+
+.combat-select {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.combat-select-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+.combat-select-item input { accent-color: #d4af37; }
+
 .combat-start-btn {
+    flex-shrink: 0;
     width: 100%;
     background: #1c1208;
     border: 1px solid #d4af37;
@@ -674,6 +780,27 @@ onUnmounted(() => {
 @keyframes pulse-marker {
     from { opacity: 0.5; }
     to   { opacity: 1; }
+}
+
+/* ── Ręczna zmiana inicjatywy ──────────────────────────────────────────────── */
+.combat-init-edit {
+    background: none;
+    border: none;
+    border-bottom: 1px dashed #5e4128;
+    padding: 0;
+    cursor: pointer;
+}
+
+.combat-init-input {
+    width: 48px;
+    background: #1c1208;
+    border: 1px solid #d4af37;
+    border-radius: 3px;
+    color: #d4af37;
+    font-family: monospace;
+    font-size: 0.9rem;
+    text-align: right;
+    padding: 1px 3px;
 }
 
 /* ── Usuwanie / dodawanie uczestników ──────────────────────────────────────── */
