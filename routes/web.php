@@ -139,6 +139,8 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
             Route::post('/roll-hero', [CombatController::class, 'rollHeroInitiative']);
             Route::post('/roll-hero-proxy', [CombatController::class, 'rollHeroAsGm']);
             Route::patch('/turn', [CombatController::class, 'setTurn']);
+            Route::post('/participants', [CombatController::class, 'addParticipants']);
+            Route::delete('/participants/{tokenId}', [CombatController::class, 'removeParticipant'])->whereNumber('tokenId');
             Route::delete('/', [CombatController::class, 'end']);
             Route::get('/board', [CombatController::class, 'boardPositions']);
             Route::post('/board', [CombatController::class, 'updateBoardPositions']);

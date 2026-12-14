@@ -30,10 +30,10 @@
         <div class="combat-inner">
         <!-- ── Brak walki (MG może zacząć) ─────────────────────────────── -->
         <div v-if="!state" class="combat-idle">
-            <p class="combat-idle-hint">{{ mapTokenIds.length }} tokenów na mapie</p>
+            <p class="combat-idle-hint">{{ mapTokens.length }} tokenów na mapie</p>
             <button
                 class="combat-start-btn"
-                :disabled="mapTokenIds.length === 0 || isSubmitting"
+                :disabled="mapTokens.length === 0 || isSubmitting"
                 @click="startCombat"
             >⚔️ Rozpocznij walkę</button>
         </div>
@@ -115,7 +115,38 @@
 
                     <!-- Wskaźnik aktywnej tury -->
                     <span v-if="allRolled && i === state.current_index" class="combat-active-marker">◀</span>
+
+                    <!-- Usunięcie z walki (MG) -->
+                    <button
+                        v-if="canDraw && participants.length > 1"
+                        class="combat-remove-btn"
+                        :disabled="isSubmitting"
+                        :title="`Usuń ${p.name} z walki`"
+                        @click="removeParticipant(p.token_id)"
+                    >✕</button>
                 </div>
+            </div>
+
+            <!-- Dołączanie tokenów z mapy do trwającej walki (MG) -->
+            <div v-if="canDraw && availableTokens.length > 0" class="combat-add">
+                <button class="combat-add-toggle" @click="addOpen = !addOpen">
+                    {{ addOpen ? '▾' : '▸' }} Dodaj do walki ({{ availableTokens.length }})
+                </button>
+                <template v-if="addOpen">
+                    <button
+                        v-for="token in availableTokens"
+                        :key="token.id"
+                        class="combat-add-item"
+                        :disabled="isSubmitting"
+                        @click="addParticipants([token.id])"
+                    >+ {{ token.name }}</button>
+                    <button
+                        v-if="availableTokens.length > 1"
+                        class="combat-gm-btn"
+                        :disabled="isSubmitting"
+                        @click="addParticipants(availableTokens.map(t => t.id))"
+                    >+ Dodaj wszystkich</button>
+                </template>
             </div>
 
             <!-- Przycisk: rzuć za NPC (MG, faza inicjatywy) -->
@@ -146,6 +177,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 import FloatingPanel from './FloatingPanel.vue';
+import type { Token } from '@/types/Token';
 
 // Combat tracker: prawy górny róg
 const combatDefaultPos = { x: window.innerWidth - 280, y: 10 };
@@ -173,7 +205,7 @@ interface CombatState {
 // ── Props + Emits ─────────────────────────────────────────────────────────────
 
 const props = defineProps<{
-    mapTokenIds:          number[];
+    mapTokens:            Pick<Token, 'id' | 'name'>[];
     heroId:               number;
     boardOpen:            boolean;
     // Blade przekazuje PHP true jako "1" — akceptujemy number i boolean
@@ -189,6 +221,7 @@ const emit = defineEmits<{
 
 const state        = ref<CombatState | null>(null);
 const isSubmitting = ref(false);
+const addOpen      = ref(false);
 
 // ── Computed ─────────────────────────────────────────────────────────────────
 
@@ -211,14 +244,20 @@ const hasUnrolledNpcs = computed(() =>
     participants.value.some(p => p.is_npc && p.initiative === null)
 );
 
+/** Tokeny z mapy, które jeszcze nie biorą udziału w walce */
+const availableTokens = computed(() => {
+    const inCombat = new Set(participants.value.map(p => p.token_id));
+    return props.mapTokens.filter(t => !inCombat.has(t.id));
+});
+
 // ── Metody API ────────────────────────────────────────────────────────────────
 
 const startCombat = async (): Promise<void> => {
-    if (isSubmitting.value || props.mapTokenIds.length === 0) return;
+    if (isSubmitting.value || props.mapTokens.length === 0) return;
     isSubmitting.value = true;
     try {
         const { data } = await axios.post<CombatState>('/session/combat/start', {
-            token_ids: props.mapTokenIds,
+            token_ids: props.mapTokens.map(t => t.id),
         });
         state.value = data;
     } catch (e) {
@@ -288,6 +327,32 @@ const setTurn = async (direction: 'next' | 'prev'): Promise<void> => {
         state.value = data;
     } catch (e) {
         console.error('Błąd zmiany tury', e);
+    } finally {
+        isSubmitting.value = false;
+    }
+};
+
+const addParticipants = async (tokenIds: number[]): Promise<void> => {
+    if (isSubmitting.value) return;
+    isSubmitting.value = true;
+    try {
+        const { data } = await axios.post<CombatState>('/session/combat/participants', { token_ids: tokenIds });
+        state.value = data;
+    } catch (e) {
+        console.error('Błąd dodawania do walki', e);
+    } finally {
+        isSubmitting.value = false;
+    }
+};
+
+const removeParticipant = async (tokenId: number): Promise<void> => {
+    if (isSubmitting.value) return;
+    isSubmitting.value = true;
+    try {
+        const { data } = await axios.delete<CombatState>(`/session/combat/participants/${tokenId}`);
+        state.value = data;
+    } catch (e) {
+        console.error('Błąd usuwania z walki', e);
     } finally {
         isSubmitting.value = false;
     }
@@ -610,6 +675,44 @@ onUnmounted(() => {
     from { opacity: 0.5; }
     to   { opacity: 1; }
 }
+
+/* ── Usuwanie / dodawanie uczestników ──────────────────────────────────────── */
+.combat-remove-btn {
+    background: none;
+    border: none;
+    color: #5a4530;
+    font-size: 0.7rem;
+    cursor: pointer;
+    padding: 2px 3px;
+    flex-shrink: 0;
+    transition: color 0.15s;
+}
+.combat-remove-btn:hover:not(:disabled) { color: #e74c3c; }
+.combat-remove-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.combat-add {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-top: 1px solid #2a1f10;
+}
+
+.combat-add-toggle,
+.combat-add-item {
+    background: none;
+    border: none;
+    color: #c4a47c;
+    font-family: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+.combat-add-toggle { font-weight: 700; }
+.combat-add-toggle:hover,
+.combat-add-item:hover:not(:disabled) { color: #d4af37; }
+.combat-add-item:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ── Przyciski MG (inicjatywa) ──────────────────────────────────────────────── */
 .combat-gm-bar {

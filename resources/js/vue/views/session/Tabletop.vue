@@ -528,7 +528,7 @@
     <!-- Tracker walki -->
     <CombatTracker
         v-if="!isMobile"
-        :map-token-ids="mapTokens.map(t => t.id)"
+        :map-tokens="mapTokens"
         :hero-id="props.heroId"
         :has-drawing-permission="props.hasDrawingPermission"
         :board-open="showCombatBoard"
