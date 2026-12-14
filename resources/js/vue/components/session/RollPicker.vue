@@ -53,7 +53,7 @@
                 >
                     {{ CONDITIONS[weapon.crushing_condition].label }} ⓘ
                     <!-- z-index ponad pływającymi panelami, które startują od 10001 -->
-                    <v-tooltip activator="parent" location="top" max-width="260" :z-index="100000">
+                    <v-tooltip activator="parent" location="top" max-width="260" :z-index="100000" content-class="condition-tooltip">
                         {{ CONDITIONS[weapon.crushing_condition].hint }}
                     </v-tooltip>
                 </button>
@@ -552,4 +552,17 @@ const rollDice = (sides: number) => {
 
 .dice-type-btn:hover:not(:disabled) { border-color: #d4af37; background: #2c1e0c; }
 .dice-type-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+
+<!-- Bez scoped: treść tooltipa Vuetify przenosi poza komponent. Domyślnie wychodził ciemny tekst na ciemnym tle. -->
+<style>
+.v-tooltip > .v-overlay__content.condition-tooltip {
+    background: #221d16;
+    color: #e8dcc0;
+    border: 1px solid #d4af37;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    opacity: 1;
+}
 </style>
