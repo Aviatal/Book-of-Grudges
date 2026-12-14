@@ -54,6 +54,10 @@
                     @roll-characteristic="rollCharacteristic"
                     @roll-skill="rollSkill"
                     @roll-dice="rollDice"
+                    :weapons="weapons"
+                    :is-loading-weapons="isLoadingWeapons"
+                    @load-weapons="loadWeapons"
+                    @roll-attack="rollAttack"
                 />
             </div>
             <div class="pm-thread pm-thread-empty" v-else>
@@ -95,7 +99,7 @@ const newMessage = ref('');
 const isRollingSkill = ref(false);
 const isRollingDice = ref(false);
 
-const { skills, isLoadingSkills, orderedHeroCharacteristics, ensureLoaded: ensureSkillsLoaded } = useHeroSkills();
+const { skills, isLoadingSkills, orderedHeroCharacteristics, ensureLoaded: ensureSkillsLoaded, weapons, isLoadingWeapons, loadWeapons } = useHeroSkills();
 
 const readMarkers = ref<Record<number, string>>({});
 
@@ -253,6 +257,24 @@ const rollSkill = async (skillId: number, modifier: number, half: boolean, heroS
         toast.error(getApiErrorMessage(e, 'Nie udało się wykonać testu umiejętności'));
     } finally {
         isRollingSkill.value = false;
+    }
+};
+
+const rollAttack = async (weaponId: number, conditionMet: boolean) => {
+    if (isRollingDice.value || selectedContactId.value === null) return;
+    isRollingDice.value = true;
+    playDiceSound();
+    try {
+        const { data } = await axios.post('/session/chat/private/roll-attack', {
+            weapon_id: weaponId,
+            condition_met: conditionMet,
+            recipient_id: selectedContactId.value,
+        });
+        addMessage(data.message);
+    } catch (e) {
+        toast.error(getApiErrorMessage(e, 'Nie udało się rzucić na atak'));
+    } finally {
+        isRollingDice.value = false;
     }
 };
 

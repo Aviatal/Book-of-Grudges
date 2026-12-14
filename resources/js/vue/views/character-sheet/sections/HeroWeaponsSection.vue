@@ -275,7 +275,7 @@ const weaponPower = (weapon: Weapon) => {
     }
 
     if (
-        (hasBrawlTalent && weapon.name === 'Bez broni') ||
+        (hasBrawlTalent.value && weapon.name === 'Bez broni') ||
         (weapon.name !== 'Bez broni' && !weapon.is_ranged && hasStrongStrikeTalent.value) ||
         (weaponPower > 0 && weapon.is_ranged && hasSharpshooterTalent.value)
     ) {

@@ -14,7 +14,7 @@ import 'vue-toast-notification/dist/theme-bootstrap.css';
 import VueSelect  from "vue-select";
 import {
     VTextField, VBtn, VCol, VRow, VDataTable, VDialog, VCard, VCardText, VCardTitle, VCardActions, VProgressCircular,
-    VAutocomplete, VRating, VListItem, VListItemSubtitle, VForm, VIcon
+    VAutocomplete, VRating, VListItem, VListItemSubtitle, VForm, VIcon, VTooltip
 } from 'vuetify/components';
 import ArmorsIndex from "./vue/views/armors/ArmorsIndex.vue";
 import SkillsIndex from "./vue/views/skills/SkillsIndex.vue";
@@ -41,7 +41,7 @@ import { aliases, mdi } from 'vuetify/iconsets/mdi'
 const vuetify = createVuetify({
     components: {
         VTextField, VBtn, VCol, VRow, VDataTable, VDialog, VCard, VCardText, VCardTitle, VCardActions, VProgressCircular,
-        VAutocomplete, VRating, VListItem, VListItemSubtitle, VForm, VIcon
+        VAutocomplete, VRating, VListItem, VListItemSubtitle, VForm, VIcon, VTooltip
     },
     theme: {
         defaultTheme: 'dark',

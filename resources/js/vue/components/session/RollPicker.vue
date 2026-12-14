@@ -3,7 +3,10 @@
         <button v-if="canTestSkills" class="roll-btn" @click="toggleSkillPicker" :disabled="disabled" :class="{ active: showSkillPicker }">
             🎯 Test umiejętności
         </button>
-        <button class="roll-btn" @click="showDicePicker = !showDicePicker; if(showDicePicker) showSkillPicker = false" :disabled="disabled" :class="{ active: showDicePicker }">
+        <button v-if="canTestSkills" class="roll-btn" @click="toggleAttackPicker" :disabled="disabled" :class="{ active: showAttackPicker }">
+            ⚔️ Atak
+        </button>
+        <button class="roll-btn" @click="toggleDicePicker" :disabled="disabled" :class="{ active: showDicePicker }">
             🎲 Rzut kośćmi
         </button>
         <slot name="actions" />
@@ -30,6 +33,34 @@
                 :disabled="disabled"
                 @click="rollDice(sides)"
             >k{{ sides }}</button>
+        </div>
+    </div>
+
+    <div v-if="showAttackPicker" class="skill-picker">
+        <div class="skill-picker-list">
+            <div v-for="weapon in weapons" :key="weapon.id" class="weapon-row">
+                <button class="skill-item" :disabled="disabled" @click="rollAttack(weapon.id)">
+                    <span class="skill-item-name">{{ weapon.is_ranged ? '🏹' : '⚔️' }} {{ weapon.name }}</span>
+                    <span class="skill-item-char">k10 {{ weapon.attack < 0 ? '−' : '+' }} {{ Math.abs(weapon.attack) }}</span>
+                </button>
+                <button
+                    v-if="weapon.crushing_condition"
+                    type="button"
+                    class="half-btn condition-btn"
+                    :class="{ 'half-active': activeConditions[weapon.id] }"
+                    :aria-pressed="!!activeConditions[weapon.id]"
+                    @click="activeConditions[weapon.id] = !activeConditions[weapon.id]"
+                >
+                    {{ CONDITIONS[weapon.crushing_condition].label }} ⓘ
+                    <!-- z-index ponad pływającymi panelami, które startują od 10001 -->
+                    <v-tooltip activator="parent" location="top" max-width="260" :z-index="100000">
+                        {{ CONDITIONS[weapon.crushing_condition].hint }}
+                    </v-tooltip>
+                </button>
+            </div>
+            <div v-if="!weapons.length" class="skill-picker-info">
+                {{ isLoadingWeapons ? 'Ładowanie...' : 'Nie masz broni na karcie postaci' }}
+            </div>
         </div>
     </div>
 
@@ -104,12 +135,14 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import type { SkillOption } from '../../../composables/useHeroSkills';
+import type { SkillOption, WeaponOption } from '../../../composables/useHeroSkills';
 
 const props = defineProps<{
     skills: SkillOption[];
     characteristics: { key: string; val: number }[];
     isLoadingSkills: boolean;
+    weapons: WeaponOption[];
+    isLoadingWeapons: boolean;
     disabled?: boolean;
     // Testy cech i umiejętności liczą się z karty bohatera — bez niego zostają same kości
     canTestSkills: boolean;
@@ -120,14 +153,29 @@ const emit = defineEmits<{
     'roll-skill': [skillId: number, modifier: number, half: boolean, heroSkillId: number | null];
     'roll-dice': [count: number, sides: number];
     'ensure-skills-loaded': [];
+    'roll-attack': [weaponId: number, conditionMet: boolean];
+    'load-weapons': [];
 }>();
 
 const showSkillPicker = ref(false);
 const showDicePicker = ref(false);
+const showAttackPicker = ref(false);
 const diceCount = ref(1);
 const skillSearch = ref('');
 const skillModifier = ref(0);
 const skillHalf = ref(false);
+
+const CONDITIONS = {
+    first_round: {
+        label: 'Pierwsza runda',
+        hint: 'Włącz tylko w pierwszej rundzie walki. Broń jest wtedy druzgocząca: dwie kości na obrażenia, liczy się wyższa.',
+    },
+    two_handed: {
+        label: 'Dwuręcznie',
+        hint: 'Włącz, gdy walczysz halabardą jako bronią dwuręczną (nie jak włócznią). Broń jest wtedy druzgocząca: dwie kości na obrażenia, liczy się wyższa.',
+    },
+};
+const activeConditions = ref<Record<number, boolean>>({});
 
 const MODIFIERS = [-40, -30, -20, -10, 0, 10, 20, 30, 40];
 
@@ -142,8 +190,32 @@ const toggleSkillPicker = () => {
     showSkillPicker.value = !showSkillPicker.value;
     if (showSkillPicker.value) {
         showDicePicker.value = false;
+        showAttackPicker.value = false;
         emit('ensure-skills-loaded');
     }
+};
+
+const toggleAttackPicker = () => {
+    showAttackPicker.value = !showAttackPicker.value;
+    if (showAttackPicker.value) {
+        showSkillPicker.value = false;
+        showDicePicker.value = false;
+        emit('load-weapons');
+    }
+};
+
+const toggleDicePicker = () => {
+    showDicePicker.value = !showDicePicker.value;
+    if (showDicePicker.value) {
+        showSkillPicker.value = false;
+        showAttackPicker.value = false;
+    }
+};
+
+const rollAttack = (weaponId: number) => {
+    emit('roll-attack', weaponId, !!activeConditions.value[weaponId]);
+    activeConditions.value = {};
+    showAttackPicker.value = false;
 };
 
 const rollCharacteristic = (characteristic: string) => {
@@ -393,6 +465,17 @@ const rollDice = (sides: number) => {
 }
 
 .skill-item-purchased .skill-item-char { color: #a08030; }
+
+.weapon-row {
+    display: flex;
+    gap: 4px;
+}
+
+.condition-btn {
+    width: auto;
+    margin-bottom: 4px;
+    white-space: nowrap;
+}
 
 .skill-picker-info {
     color: #555;

@@ -90,6 +90,37 @@ class ChatController extends Controller
         }
     }
 
+    public function getWeaponsForRoll(Request $request): JsonResponse
+    {
+        try {
+            return response()->json($this->chatService->getWeaponsForHero($request->user(), $this->currentCampaign()->id()));
+        } catch (\Throwable $exception) {
+            Log::error('Error during getting weapons for roll', ['exception' => $exception]);
+            return response()->json(['error' => 'Wystąpił błąd podczas pobierania broni'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    public function rollAttack(Request $request): JsonResponse
+    {
+        $request->validate([
+            'weapon_id' => ['required', 'integer'],
+            'condition_met' => ['boolean'],
+        ]);
+
+        try {
+            $message = $this->chatService->rollAttack(
+                $request->user(),
+                $request->integer('weapon_id'),
+                $this->currentCampaign()->id(),
+                $request->boolean('condition_met'),
+            );
+            return response()->json(['message' => $message], Response::HTTP_CREATED);
+        } catch (\Throwable $exception) {
+            Log::error('Error during attack roll', ['exception' => $exception]);
+            return response()->json(['error' => 'Wystąpił błąd podczas rzutu na atak'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
     public function rollDice(Request $request): JsonResponse
     {
         $request->validate([
@@ -262,6 +293,32 @@ class ChatController extends Controller
         } catch (\Throwable $exception) {
             Log::error('Error during private skill roll', ['exception' => $exception]);
             return response()->json(['error' => 'Wystąpił błąd podczas testu umiejętności'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    public function rollPrivateAttack(Request $request): JsonResponse
+    {
+        $request->validate([
+            'recipient_id' => ['required', 'integer'],
+            'weapon_id'    => ['required', 'integer'],
+            'condition_met' => ['boolean'],
+        ]);
+
+        try {
+            $message = $this->chatService->rollPrivateAttack(
+                $request->user(),
+                $request->integer('weapon_id'),
+                $request->integer('recipient_id'),
+                $this->currentCampaign()->id(),
+                $this->currentCampaign()->isGm(),
+                $request->boolean('condition_met'),
+            );
+            return response()->json(['message' => $message], Response::HTTP_CREATED);
+        } catch (AuthorizationException $exception) {
+            return response()->json(['error' => $exception->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Throwable $exception) {
+            Log::error('Error during private attack roll', ['exception' => $exception]);
+            return response()->json(['error' => 'Wystąpił błąd podczas rzutu na atak'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 

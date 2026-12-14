@@ -4,6 +4,6 @@ export interface Message {
     recipient_id: number | null,
     author_name: string,
     text: string,
-    type: 'chat' | 'roll' | 'skill_test' | 'dice_roll'
+    type: 'chat' | 'roll' | 'skill_test' | 'dice_roll' | 'attack'
     created_at: string
 }

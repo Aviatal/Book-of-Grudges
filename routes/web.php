@@ -156,6 +156,8 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
             Route::post('/roll-skill', [ChatController::class, 'rollSkill'])->name('messages.roll-skill');
             Route::post('/roll-characteristic', [ChatController::class, 'rollCharacteristic'])->name('messages.roll-characteristic');
             Route::post('/roll-dice', [ChatController::class, 'rollDice'])->name('messages.roll-dice');
+            Route::get('/weapons', [ChatController::class, 'getWeaponsForRoll'])->name('messages.weapons');
+            Route::post('/roll-attack', [ChatController::class, 'rollAttack'])->name('messages.roll-attack');
             Route::post('/reroll-with-fortune-point', [ChatController::class, 'rerollWithFortunePoint'])->name('messages.reroll-with-fortune-point');
             Route::group(['prefix' => 'private'], function () {
                 Route::get('/', [ChatController::class, 'getPrivateMessages'])->name('messages.private.get-messages');
@@ -164,6 +166,7 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
                 Route::post('/roll-characteristic', [ChatController::class, 'rollPrivateCharacteristic'])->name('messages.private.roll-characteristic');
                 Route::post('/roll-skill', [ChatController::class, 'rollPrivateSkill'])->name('messages.private.roll-skill');
                 Route::post('/roll-dice', [ChatController::class, 'rollPrivateDice'])->name('messages.private.roll-dice');
+                Route::post('/roll-attack', [ChatController::class, 'rollPrivateAttack'])->name('messages.private.roll-attack');
             });
         });
     });

@@ -12,9 +12,11 @@ use App\Models\Hero;
 use App\Models\Message;
 use App\Models\Skill;
 use App\Models\User;
+use App\Models\Weapon;
 use App\Repositories\ChatRepository;
 use App\Repositories\FortunePointsSatisfactionRepository;
 use App\Support\SkillTestOutcome;
+use App\Support\WeaponAttack;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -169,6 +171,88 @@ class ChatService
         ));
 
         return $message;
+    }
+
+    /**
+     * @return array<int, array{id: int, name: string, is_ranged: bool, attack: int, crushing_condition: ?string}>
+     */
+    public function getWeaponsForHero(User $user, int $campaignId): array
+    {
+        $hero = $this->heroFor($user, $campaignId)?->load(['characteristic', 'talents', 'weapons.traits']);
+
+        if (!$hero) {
+            return [];
+        }
+
+        return $hero->weapons
+            ->sortBy('is_ranged')
+            ->map(fn (Weapon $weapon): array => [
+                'id'        => $weapon->id,
+                'name'      => $this->weaponName($weapon),
+                'is_ranged' => (bool) $weapon->is_ranged,
+                'attack'    => WeaponAttack::value($hero, $weapon),
+                'crushing_condition' => WeaponAttack::crushingCondition($weapon),
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function rollAttack(User $user, int $weaponId, int $campaignId, bool $conditionMet = false): Message
+    {
+        [$authorName, $text] = $this->buildAttackRoll($user, $weaponId, $campaignId, $conditionMet);
+
+        $message = $this->chatRepository->saveMessage($user->id, $authorName, $text, $campaignId, 'attack');
+        $this->tryBroadcast($message, $campaignId);
+
+        return $message;
+    }
+
+    public function rollPrivateAttack(User $user, int $weaponId, int $recipientId, int $campaignId, bool $isGm, bool $conditionMet = false): Message
+    {
+        $this->authorizePrivateRecipient($campaignId, $recipientId, $isGm);
+
+        [$authorName, $text] = $this->buildAttackRoll($user, $weaponId, $campaignId, $conditionMet);
+
+        $message = $this->chatRepository->savePrivateMessage($user->id, $recipientId, $authorName, $text, $campaignId, 'attack');
+        $this->tryBroadcastPrivate($message, $campaignId);
+
+        return $message;
+    }
+
+    /**
+     * Rzut k10 + bonus ataku broni. Bierzemy tylko broń z karty bohatera — bonusu nie da się podać z zewnątrz.
+     *
+     * @return array{0: string, 1: string} autor i treść wiadomości typu `attack`
+     */
+    private function buildAttackRoll(User $user, int $weaponId, int $campaignId, bool $conditionMet): array
+    {
+        $hero = $this->heroFor($user, $campaignId)?->load(['characteristic', 'talents']);
+
+        if (!$hero) {
+            throw new HeroNotFoundException("User {$user->id} has no hero assigned.");
+        }
+
+        $weapon = $hero->weapons()->findOrFail($weaponId);
+        $bonus = WeaponAttack::value($hero, $weapon);
+        $rolls = [random_int(1, 10)];
+        if (WeaponAttack::isCrushing($weapon, $conditionMet)) {
+            $rolls[] = random_int(1, 10);
+        }
+        $roll = max($rolls);
+
+        return [$hero->name, json_encode([
+            'weapon'    => $this->weaponName($weapon),
+            'is_ranged' => (bool) $weapon->is_ranged,
+            'bonus'     => $bonus,
+            'rolls'     => $rolls,
+            'roll'      => $roll,
+            'total'     => $roll + $bonus,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
+    }
+
+    private function weaponName(Weapon $weapon): string
+    {
+        return trim((string) $weapon->pivot->additional_weapon_name) ?: $weapon->name;
     }
 
     public function rollDice(User $user, int $count, int $sides, int $campaignId): Message
