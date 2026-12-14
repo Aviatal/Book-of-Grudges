@@ -96,6 +96,28 @@ class PrivateMessageAuthorizationTest extends TestCase
         $this->assertSame($gm->id, $message->recipient_id);
     }
 
+    public function test_player_sees_every_gm_of_the_campaign(): void
+    {
+        [$campaign, $gm] = $this->createCampaign();
+        $player = $this->addPlayer($campaign);
+        $secondGm = User::factory()->create(['is_active' => true]);
+        CampaignMember::create([
+            'campaign_id' => $campaign->id,
+            'user_id' => $secondGm->id,
+            'role' => CampaignMember::ROLE_GM,
+            'joined_at' => now(),
+        ]);
+
+        $contacts = $this->actingAs($player)
+            ->withSession(['current_campaign_id' => $campaign->id])
+            ->getJson('/session/chat/private/contacts')
+            ->assertOk()
+            ->json();
+
+        $this->assertSame([$gm->id, $secondGm->id], collect($contacts)->pluck('user_id')->all());
+        $this->assertSame(["MG: {$gm->name}", "MG: {$secondGm->name}"], collect($contacts)->pluck('name')->all());
+    }
+
     public function test_player_cannot_send_private_message_to_another_player(): void
     {
         [$campaign] = $this->createCampaign();

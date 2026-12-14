@@ -205,6 +205,8 @@ const load = () => {
 
 onMounted(load);
 
+defineExpose({ minimized });
+
 onUnmounted(() => {
     document.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('mouseup',   onMouseUp);

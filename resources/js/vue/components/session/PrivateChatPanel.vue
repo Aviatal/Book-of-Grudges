@@ -1,5 +1,6 @@
 <template>
     <FloatingPanel
+        ref="panelRef"
         panel-id="private-chat"
         title="✉️ Wiadomości prywatne"
         :default-pos="defaultPos"
@@ -62,7 +63,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useToast } from 'vue-toast-notification';
 import axios from 'axios';
 import FloatingPanel from './FloatingPanel.vue';
 import MessageThread from './MessageThread.vue';
@@ -71,6 +73,7 @@ import { useHeroSkills } from '../../../composables/useHeroSkills';
 import { playNotificationSound, playDiceSound } from '../../../utils/sound';
 import type { Message } from '../../../types/Message';
 import type { PrivateContact } from '../../../types/PrivateContact';
+import { getApiErrorMessage } from '../../../utils/apiError';
 
 const props = defineProps<{
     campaignId: number;
@@ -136,8 +139,21 @@ const selectedConversation = computed(() =>
 
 const selectContact = (contactId: number) => {
     selectedContactId.value = contactId;
-    markRead(contactId);
 };
+
+const toast = useToast();
+const panelRef = ref<InstanceType<typeof FloatingPanel> | null>(null);
+
+// Wiadomość uznajemy za przeczytaną dopiero, gdy wątek faktycznie widać — zwinięty panel
+// ma pokazać licznik, także dla domyślnie wybranego rozmówcy.
+const isPanelOpen = computed(() => !!panelRef.value && (props.isMobile || !panelRef.value.minimized));
+
+watch(
+    [isPanelOpen, selectedContactId, () => messages.value.length],
+    () => {
+        if (isPanelOpen.value && selectedContactId.value !== null) markRead(selectedContactId.value);
+    },
+);
 
 const fetchContacts = async () => {
     const { data } = await axios.get<PrivateContact[]>('/session/chat/private/contacts');
@@ -170,10 +186,6 @@ const subscribeRealtime = (): void => {
 
             if (e.message.user_id === props.userId) return; // echo własnej wiadomości/rzutu
 
-            if (e.message.user_id === selectedContactId.value) {
-                markRead(e.message.user_id);
-            }
-
             playNotificationSound();
         });
 };
@@ -199,7 +211,7 @@ const sendMessage = async () => {
         addMessage(data.message);
         newMessage.value = '';
     } catch (error) {
-        console.error('Błąd wysyłania prywatnej wiadomości', error);
+        toast.error(getApiErrorMessage(error, 'Nie udało się wysłać wiadomości'));
     }
 };
 
@@ -216,7 +228,7 @@ const rollCharacteristic = async (characteristic: string, modifier: number, half
         });
         addMessage(data.message);
     } catch (e) {
-        console.error('Błąd rzutu na cechę', e);
+        toast.error(getApiErrorMessage(e, 'Nie udało się rzucić na cechę'));
     } finally {
         isRollingSkill.value = false;
     }
@@ -236,7 +248,7 @@ const rollSkill = async (skillId: number, modifier: number, half: boolean, heroS
         });
         addMessage(data.message);
     } catch (e) {
-        console.error('Błąd testu umiejętności', e);
+        toast.error(getApiErrorMessage(e, 'Nie udało się wykonać testu umiejętności'));
     } finally {
         isRollingSkill.value = false;
     }
@@ -254,7 +266,7 @@ const rollDice = async (count: number, sides: number) => {
         });
         addMessage(data.message);
     } catch (e) {
-        console.error('Błąd rzutu kośćmi', e);
+        toast.error(getApiErrorMessage(e, 'Nie udało się rzucić kośćmi'));
     } finally {
         isRollingDice.value = false;
     }
