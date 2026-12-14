@@ -9,6 +9,18 @@
                 <button :class="{ active: activeTool === 'pen' }" @click="activeTool = 'pen'">✏️ Pisak</button>
                 <button :class="{ active: activeTool === 'rect' }" @click="activeTool = 'rect'">⬜ Prostokąt</button>
                 <button :class="{ active: activeTool === 'eraser' }" @click="activeTool = 'eraser'">🧹 Gumka</button>
+                <button v-if="clearableDrawings.length > 0" title="Usuń wszystkie linie i prostokąty" @click="clearAllDrawings">
+                    🗑 Usuń rysunki ({{ clearableDrawings.length }})
+                </button>
+            </div>
+            <div v-if="activeTool === 'eraser'" class="tool-group">
+                <button
+                    v-for="size in eraserSizes"
+                    :key="size.value"
+                    :class="{ active: eraserSize === size.value }"
+                    :title="`Rozmiar gumki: ${size.value}px`"
+                    @click="eraserSize = size.value"
+                >{{ size.label }}</button>
             </div>
             <button
                 v-if="activeTool === 'select-draw' && selectedDrawingIds.length > 0"
@@ -305,7 +317,7 @@
             :campaign-id="props.campaignId"
         />
 
-        <div v-show="!showCombatBoard && !isMobile" class="stage-wrapper" :class="{ 'cursor-grab': isPanning }" @dragover="onCanvasDragOver" @drop="onCanvasDrop">
+        <div v-show="!showCombatBoard && !isMobile" class="stage-wrapper" :class="{ 'cursor-grab': isPanning }" @dragover="onCanvasDragOver" @drop="onCanvasDrop" @mouseleave="eraserCursor = null">
         <v-stage
             ref="stageRef"
             :config="stageConfig"
@@ -499,6 +511,16 @@
                     strokeWidth: 1,
                     dash: [6, 3]
                 }" />
+                <!-- Obrys gumki pod kursorem -->
+                <v-circle v-if="activeTool === 'eraser' && eraserCursor" :config="{
+                    x: eraserCursor.x,
+                    y: eraserCursor.y,
+                    radius: eraserSize / 2 / stageScale,
+                    fill: 'rgba(255, 255, 255, 0.2)',
+                    stroke: 'white',
+                    strokeWidth: 1 / stageScale,
+                    listening: false
+                }" />
                 <PingItem
                     v-for="ping in pings"
                     :key="ping.id"
@@ -557,6 +579,8 @@ import RollPicker from '../../components/session/RollPicker.vue';
 import PrivateChatPanel from '../../components/session/PrivateChatPanel.vue';
 import SpendFatePoint from '../../components/SpendFatePoint.vue';
 import { useHeroSkills } from '../../../composables/useHeroSkills';
+import { eraseFromDrawing } from '../../../utils/eraser';
+import { splitStroke } from '../../../utils/stroke';
 import { playDiceSound } from '../../../utils/sound';
 import { parseSkillTest } from '../../../utils/chatMessageParsers';
 import { getApiErrorMessage } from '../../../utils/apiError';
@@ -1006,20 +1030,7 @@ const onCanvasDrop = async (e: DragEvent): Promise<void> => {
 const handleShapeClick = (e: any, shapeId: number, layerId: DrawingLayerId) => {
     const layer = mapLayers.value.find(l => l.id === layerId);
 
-    // 1. Logika GUMKI
-    if (activeTool.value === 'eraser') {
-        if (layer?.locked) return;
-        drawings.value = drawings.value.filter(d => d.id !== shapeId);
-        pruneDrawingImages([shapeId]);
-        selectedShapeId.value = null;
-        transformerNode.value?.getNode().nodes([]);
-        axios.delete(`/session/drawings/${shapeId}`).catch((error: unknown) => {
-            console.error('Błąd usuwania rysunku', error);
-        });
-        return;
-    }
-
-    // 2. Logika EDYCJI / ZAZNACZANIA
+    // Logika EDYCJI / ZAZNACZANIA
     if (activeTool.value === 'select-draw') {
         // Kliknięcie zaznacza rysunek niezależnie od aktywnej warstwy.
         // Automatycznie przełącz aktywną warstwę na tę, do której należy rysunek,
@@ -1048,6 +1059,128 @@ const handleShapeClick = (e: any, shapeId: number, layerId: DrawingLayerId) => {
             transformerNode.value.getNode().nodes([e.target]);
             transformerNode.value.getNode().getLayer().batchDraw();
         }
+    }
+};
+
+// --- GUMKA ---
+// Linie i prostokąty wycinamy pod kursorem w trakcie przeciągania, a zapis na serwer robimy raz,
+// po puszczeniu przycisku. Obrazy (mapy, assety) usuwa tylko pojedyncze kliknięcie — inaczej
+// ścieranie rysunków po mapie kasowałoby samą mapę.
+const eraserSizes = [
+    { label: 'S', value: 12 },
+    { label: 'M', value: 28 },
+    { label: 'L', value: 60 },
+];
+const eraserSize = ref(28); // średnica w pikselach ekranu, niezależna od zoomu
+const eraserCursor = ref<{ x: number; y: number } | null>(null);
+let eraserLastPos: { x: number; y: number } | null = null;
+let erasedIds: number[] = [];
+let lastTempPieceId = 0;
+
+const eraseBetween = (from: { x: number; y: number }, to: { x: number; y: number }): void => {
+    const radius = eraserSize.value / 2 / stageScale.value;
+    const openLayers = mapLayers.value.filter(l => l.visible && !l.locked).map(l => l.id);
+    let changed = false;
+
+    const next = drawings.value.flatMap(draw => {
+        if (!openLayers.includes(draw.layer)) return [draw];
+        const pieces = eraseFromDrawing(draw, from, to, radius);
+        if (pieces === null) return [draw];
+
+        changed = true;
+        // Ujemne id = kawałek jeszcze niezapisany na serwerze
+        if (draw.id > 0) erasedIds.push(draw.id);
+        return pieces.map(piece => ({ ...piece, id: --lastTempPieceId }));
+    });
+
+    if (changed) drawings.value = next;
+};
+
+const startErasing = (e: any): void => {
+    const pos = e.target.getStage().getRelativePointerPosition();
+    selectedShapeId.value = null;
+    selectedDrawingIds.value = [];
+    transformerNode.value?.getNode().nodes([]);
+    eraserLastPos = pos;
+    eraseBetween(pos, pos);
+};
+
+const moveEraser = (e: any): void => {
+    const pos = e.target.getStage().getRelativePointerPosition();
+    eraserCursor.value = pos;
+    if (!eraserLastPos) return;
+    eraseBetween(eraserLastPos, pos);
+    eraserLastPos = pos;
+};
+
+const finishErasing = async (): Promise<void> => {
+    if (!eraserLastPos) return;
+    eraserLastPos = null;
+
+    const removed = erasedIds;
+    erasedIds = [];
+    const pieces = drawings.value.filter(d => d.id < 0);
+
+    try {
+        // Najpierw zapisujemy to, co zostało, dopiero potem usuwamy oryginały — błąd nic nie skasuje
+        await Promise.all(pieces.map(async piece => {
+            const tempId = piece.id;
+            const { id: _id, layer, type, ...shapeData } = piece;
+            const { data } = await axios.post<{ id: number }>('/session/drawings/store', { type, layer, data: shapeData });
+            const current = drawings.value.find(d => d.id === tempId);
+            if (current) {
+                current.id = data.id;
+            } else {
+                // Kawałek został wytarty, zanim serwer zdążył go zapisać
+                await axios.delete(`/session/drawings/${data.id}`);
+            }
+        }));
+        await Promise.all(removed.map(id => axios.delete(`/session/drawings/${id}`)));
+    } catch (error: unknown) {
+        console.error('Błąd zapisu po wymazywaniu', error);
+        await fetchDrawings();
+    }
+};
+
+const eraseClickedImage = (shapeId: number): void => {
+    const image = drawings.value.find(d => d.id === shapeId && d.type === 'image');
+    const layer = mapLayers.value.find(l => l.id === image?.layer);
+    if (!image || layer?.locked) return;
+
+    drawings.value = drawings.value.filter(d => d.id !== shapeId);
+    pruneDrawingImages([shapeId]);
+    axios.delete(`/session/drawings/${shapeId}`).catch((error: unknown) => {
+        console.error('Błąd usuwania rysunku', error);
+    });
+};
+
+// --- CZYSZCZENIE RYSUNKÓW ---
+// Obrazy (mapy, assety) i mgła zostają, tak samo jak zawartość zablokowanych i ukrytych warstw
+const clearableDrawings = computed(() => {
+    const openLayers = mapLayers.value.filter(l => l.visible && !l.locked).map(l => l.id);
+    return drawings.value.filter(d => ['pen', 'rect', 'circle'].includes(d.type) && openLayers.includes(d.layer));
+});
+
+const clearAllDrawings = async (): Promise<void> => {
+    const result = await window.customSwal.fire({
+        title: 'Usunąć wszystkie rysunki?',
+        text: 'Znikną linie i prostokąty ze wszystkich odblokowanych, widocznych warstw. Tego nie da się cofnąć.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Usuń',
+        cancelButtonText: 'Anuluj',
+    });
+    if (!result.isConfirmed) return;
+
+    const ids = clearableDrawings.value.map(d => d.id);
+    clearDrawingSelection();
+    drawings.value = drawings.value.filter(d => !ids.includes(d.id));
+
+    try {
+        await Promise.all(ids.map(id => axios.delete(`/session/drawings/${id}`)));
+    } catch (error: unknown) {
+        console.error('Błąd usuwania rysunków', error);
+        await fetchDrawings();
     }
 };
 
@@ -1443,6 +1576,7 @@ const handleStageMouseDown = (e: any) => {
         return;
     }
     if (activeTool.value === 'eraser') {
+        if (e.evt.button === 0) startErasing(e);
         return;
     }
     if (activeTool.value === 'select-draw') {
@@ -1548,6 +1682,10 @@ const handleStageMouseMove = (e: any) => {
         const dy = e.evt.clientY - lastPanPos.value.y;
         stagePos.value   = { x: stagePos.value.x + dx, y: stagePos.value.y + dy };
         lastPanPos.value = { x: e.evt.clientX, y: e.evt.clientY };
+        return;
+    }
+    if (activeTool.value === 'eraser') {
+        moveEraser(e);
         return;
     }
     if (activeTool.value === 'select-draw') {
@@ -1676,6 +1814,19 @@ const handleStageMouseUp = async (e: any) => {
         return;
     }
 
+    if (activeTool.value === 'eraser') {
+        const down = mouseDownPos.value;
+        const isClick = down && e?.evt && Math.hypot(e.evt.clientX - down.x, e.evt.clientY - down.y) < 5;
+        // Klik w obraz usuwa go w całości, o ile gumka nie starła przy tym żadnej kreski
+        if (isClick && erasedIds.length === 0 && mouseDownTarget.value?.getClassName() === 'Image') {
+            eraseClickedImage(Number(mouseDownTarget.value.id()));
+        }
+        mouseDownPos.value = null;
+        mouseDownTarget.value = null;
+        await finishErasing();
+        return;
+    }
+
     // Wykrycie kliknięcia: mousedown i mouseup w tym samym miejscu (ruch < 5px)
     // Konva blokuje zdarzenie 'click' na węzłach draggable, dlatego wykrywamy sami
     if (
@@ -1754,17 +1905,22 @@ const handleStageMouseUp = async (e: any) => {
             drawings.value = drawings.value.filter(d => d.id !== tempId);
             return;
         }
-        try {
-            const { id: _id, layer: _layer, type: _type, ...shapeData } = lastShape;
-            const { data } = await axios.post<{ id: number }>('/session/drawings/store', {
-                type: lastShape.type,
-                layer: lastShape.layer,
-                data: shapeData,
-            });
-            lastShape.id = data.id;
-        } catch (error: unknown) {
-            console.error('Błąd zapisu rysunku', error);
-            drawings.value = drawings.value.filter(d => d.id !== tempId);
+        // Długą kreskę zapisujemy w częściach, żeby każda dotarła do graczy
+        const parts = lastShape.type === 'pen'
+            ? splitStroke(lastShape.points).map((points, i) => ({ ...lastShape, points, id: tempId + i }))
+            : [{ ...lastShape }];
+        drawings.value.splice(drawings.value.indexOf(lastShape), 1, ...parts);
+        // Po kolei, żeby id (a więc i kolejność rysowania) zgadzały się z przebiegiem linii
+        for (const part of parts) {
+            const { id: partId, layer, type, ...shapeData } = part;
+            try {
+                const { data } = await axios.post<{ id: number }>('/session/drawings/store', { type, layer, data: shapeData });
+                const saved = drawings.value.find(d => d.id === partId);
+                if (saved) saved.id = data.id;
+            } catch (error: unknown) {
+                console.error('Błąd zapisu rysunku', error);
+                drawings.value = drawings.value.filter(d => d.id !== partId);
+            }
         }
     }
     handleSelectionEnd();
@@ -1780,6 +1936,8 @@ const handleKeyDown = (e: KeyboardEvent): void => {
 
 const handleWindowMouseUp = (e: MouseEvent): void => {
     if (e.button === 1) isPanning.value = false;
+    // Puszczenie przycisku poza planszą (np. nad panelem) też kończy wymazywanie
+    if (e.button === 0) finishErasing();
 };
 
 const onToggleBoard = async (): Promise<void> => {
