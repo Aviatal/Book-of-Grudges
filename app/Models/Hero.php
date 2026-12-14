@@ -124,7 +124,7 @@ class Hero extends Model
 
     public function weapons(): BelongsToMany
     {
-        return $this->belongsToMany(Weapon::class, 'hero_weapons', 'hero_id', 'weapon_id')->withPivot(['additional_weapon_name']);
+        return $this->belongsToMany(Weapon::class, 'hero_weapons', 'hero_id', 'weapon_id')->withPivot(['additional_weapon_name', 'damage_bonus']);
     }
     public function skills(): BelongsToMany
     {

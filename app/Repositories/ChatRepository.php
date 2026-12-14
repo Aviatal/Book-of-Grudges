@@ -81,15 +81,20 @@ class ChatRepository
                 ->all();
         }
 
-        $gmMember = CampaignMember::query()
+        // Kampania może mieć więcej niż jednego MG — gracz musi widzieć wszystkich, inaczej
+        // wiadomość trafia tylko do przypadkowego z nich.
+        $gmMembers = CampaignMember::query()
             ->where('campaign_id', $campaignId)
             ->where('role', CampaignMember::ROLE_GM)
-            ->first();
+            ->with('user')
+            ->orderBy('id')
+            ->get();
 
-        if (! $gmMember) {
-            return [];
-        }
-
-        return [['user_id' => $gmMember->user_id, 'name' => 'Mistrz Gry']];
+        return $gmMembers
+            ->map(fn (CampaignMember $member): array => [
+                'user_id' => $member->user_id,
+                'name' => $gmMembers->count() > 1 ? "MG: {$member->user->name}" : 'Mistrz Gry',
+            ])
+            ->all();
     }
 }

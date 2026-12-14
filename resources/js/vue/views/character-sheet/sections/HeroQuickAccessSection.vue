@@ -128,7 +128,7 @@ interface HeroWeapon {
     power: number;
     is_ranged: boolean;
     add_hero_power?: boolean;
-    pivot: { additional_weapon_name: string | null };
+    pivot: { additional_weapon_name: string | null; damage_bonus?: number };
 }
 
 const props = defineProps<{
@@ -256,7 +256,7 @@ const weaponAttack = (weapon: HeroWeapon): number => {
         attack++;
     }
 
-    return attack;
+    return attack + (weapon.pivot?.damage_bonus ?? 0);
 };
 
 const weapons = computed(() => {
