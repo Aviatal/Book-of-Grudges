@@ -84,6 +84,7 @@ import axios from 'axios';
 import { Token } from '@/types/Token';
 import NpcSheetPopup from './NpcSheetPopup.vue';
 import HeroProxyPopup from './HeroProxyPopup.vue';
+import { createThrottle } from '../../../utils/throttle';
 
 interface CombatParticipant {
     token_id:   number;
@@ -176,6 +177,23 @@ const canDragToken = (p: CombatParticipant): boolean => {
     return props.canDraw || (!p.is_npc && p.hero_id === props.heroId);
 };
 
+// ── Podgląd przeciągania na żywo (whisper — bez zapisu) ──────────────────────
+
+const LIVE_EVENT = 'board-drag';
+let liveDragId: number | null = null;
+
+const liveThrottle = createThrottle(() => {
+    if (liveDragId === null) return;
+    window.Echo.private(`combat.${props.campaignId}`).whisper(LIVE_EVENT, getPosition(liveDragId));
+});
+
+const applyRemoteDrag = (position: BoardPosition): void => {
+    if (position.token_id === draggingId.value) return;
+    const idx = positions.value.findIndex(p => p.token_id === position.token_id);
+    if (idx >= 0) positions.value[idx] = position;
+    else           positions.value.push(position);
+};
+
 // ── Drag & Drop — document-level listenery ────────────────────────────────────
 
 // Pozycja myszy przy mousedown — pozwala odróżnić klik od drag
@@ -227,6 +245,9 @@ const onDocMouseMove = (e: MouseEvent): void => {
     const idx = positions.value.findIndex(p => p.token_id === draggingId.value);
     if (idx >= 0) positions.value[idx] = updated;
     else           positions.value.push(updated);
+
+    liveDragId = updated.token_id;
+    liveThrottle.schedule();
 };
 
 const onDocMouseUp = (e: MouseEvent): void => {
@@ -235,6 +256,7 @@ const onDocMouseUp = (e: MouseEvent): void => {
     document.removeEventListener('mouseup',   onDocMouseUp);
 
     const wasActuallyDragged = wasDragged;
+    liveThrottle.flush();
     draggingId.value = null;
 
     if (wasActuallyDragged) scheduleSave();
@@ -296,6 +318,7 @@ onMounted(async () => {
     }
 
     window.Echo.private(`combat.${props.campaignId}`)
+        .listenForWhisper(LIVE_EVENT, applyRemoteDrag)
         .listen('.combat', (e: { type: string; state: any }) => {
             if (e.type === 'ended') {
                 combatState.value = null;
@@ -316,6 +339,7 @@ onUnmounted(() => {
     document.removeEventListener('mousemove', onDocMouseMove);
     document.removeEventListener('mouseup',   onDocMouseUp);
     // Kanał combat jest współdzielony z CombatTracker — nie opuszczamy go tutaj
+    window.Echo.private(`combat.${props.campaignId}`).stopListeningForWhisper(LIVE_EVENT, applyRemoteDrag);
 });
 </script>
 

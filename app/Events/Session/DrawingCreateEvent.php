@@ -2,6 +2,7 @@
 
 namespace App\Events\Session;
 
+use App\Models\Drawing;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -22,7 +23,7 @@ class DrawingCreateEvent implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [new PrivateChannel("drawings.{$this->campaignId}")];
+        return [new PrivateChannel(Drawing::channelName($this->layer, $this->campaignId))];
     }
 
     public function broadcastAs(): string

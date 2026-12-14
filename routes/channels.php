@@ -22,6 +22,15 @@ Broadcast::channel('token-move.{campaignId}', $isCampaignMember);
 Broadcast::channel('drawings.{campaignId}', $isCampaignMember);
 Broadcast::channel('combat.{campaignId}', $isCampaignMember);
 
+// Warstwa MG — rysunki i ich podgląd na żywo wyłącznie dla Mistrza Gry.
+Broadcast::channel('drawings-gm.{campaignId}', static function ($user, $campaignId): bool {
+    return CampaignMember::query()
+        ->where('campaign_id', $campaignId)
+        ->where('user_id', $user->id)
+        ->where('role', CampaignMember::ROLE_GM)
+        ->exists();
+});
+
 // Prywatna skrzynka użytkownika w kampanii — tylko właściciel skrzynki, i tylko dopóki wciąż
 // jest członkiem tej kampanii.
 Broadcast::channel('private-chat.{campaignId}.{userId}', static function ($user, $campaignId, $userId) use ($isCampaignMember) {

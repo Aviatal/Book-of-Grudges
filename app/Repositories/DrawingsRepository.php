@@ -7,9 +7,17 @@ use Illuminate\Database\Eloquent\Collection;
 
 class DrawingsRepository
 {
-    public function fetchDrawings(int $campaignId): Collection
+    public function fetchDrawings(int $campaignId, bool $includeGmLayer): Collection
     {
-        return Drawing::where('campaign_id', $campaignId)->get();
+        return Drawing::query()
+            ->where('campaign_id', $campaignId)
+            ->when(! $includeGmLayer, fn ($query) => $query->where('layer', '!=', 'gm'))
+            ->get();
+    }
+
+    public function findDrawing(int $drawingId, int $campaignId): ?Drawing
+    {
+        return Drawing::query()->where('id', $drawingId)->where('campaign_id', $campaignId)->first();
     }
 
     public function storeDrawing(array $data, int $campaignId): Drawing

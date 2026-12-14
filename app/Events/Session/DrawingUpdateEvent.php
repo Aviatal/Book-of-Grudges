@@ -2,6 +2,7 @@
 
 namespace App\Events\Session;
 
+use App\Models\Drawing;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -15,7 +16,7 @@ class DrawingUpdateEvent implements ShouldBroadcastNow
     /**
      * Create a new event instance.
      */
-    public function __construct(public int $drawingId, public array $data, public int $campaignId) {}
+    public function __construct(public int $drawingId, public array $data, public string $layer, public int $campaignId) {}
 
     /**
      * Get the channels the event should broadcast on.
@@ -25,7 +26,7 @@ class DrawingUpdateEvent implements ShouldBroadcastNow
     public function broadcastOn(): array
     {
         return [
-            new PrivateChannel("drawings.{$this->campaignId}"),
+            new PrivateChannel(Drawing::channelName($this->layer, $this->campaignId)),
         ];
     }
 
