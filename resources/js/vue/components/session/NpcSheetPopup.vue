@@ -93,9 +93,9 @@
                 </section>
 
                 <!-- Skills -->
-                <section v-if="sheet.skills.length" class="popup-section">
+                <section v-if="sheet.skills.length || canRoll" class="popup-section">
                     <h4 class="section-title">Umiejętności</h4>
-                    <div class="skills-list">
+                    <div v-if="sheet.skills.length" class="skills-list">
                         <div
                             v-for="(s, i) in resolvedSkills"
                             :key="i"
@@ -108,6 +108,29 @@
                             <span v-if="s.value != null" class="skill-value">{{ s.value }}</span>
                         </div>
                     </div>
+
+                    <!-- Test dowolnej umiejętności spoza karty (tylko MG) -->
+                    <template v-if="canRoll">
+                        <input
+                            v-model="skillSearch"
+                            type="search"
+                            class="skill-search"
+                            placeholder="Szukaj innej umiejętności…"
+                        />
+                        <div class="skills-list other-skills">
+                            <div
+                                v-for="s in otherSkills"
+                                :key="s.id"
+                                class="skill-chip"
+                                :class="{ rollable: s.value != null }"
+                                @click="s.value != null && rollTest(s.characteristic, s.name)"
+                            >
+                                <span class="skill-name">{{ s.name }}</span>
+                                <span class="skill-char">{{ s.characteristic }}</span>
+                                <span v-if="s.value != null" class="skill-value">{{ s.value }}</span>
+                            </div>
+                        </div>
+                    </template>
                 </section>
 
                 <!-- Talents -->
@@ -258,6 +281,18 @@ const resolvedSkills = computed(() =>
         return { name: db?.name ?? `Umiejętność #${s.skill_id}`, characteristic: char, value };
     })
 );
+
+const skillSearch = ref('');
+
+const otherSkills = computed(() => {
+    const assigned = new Set((sheet.value?.skills ?? []).map(s => s.skill_id));
+    const query    = skillSearch.value.trim().toLocaleLowerCase('pl');
+
+    return dbSkills.value
+        .filter(s => !assigned.has(s.id) && s.name.toLocaleLowerCase('pl').includes(query))
+        .map(s => ({ ...s, value: sheet.value?.characteristics?.[s.characteristic] ?? null }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+});
 
 const resolvedTalents = computed(() =>
     (sheet.value?.talents ?? []).map(t => {
@@ -435,6 +470,19 @@ onMounted(async () => {
 .skill-name { font-size: 0.8rem; color: #c4a47c; }
 .skill-char { font-size: 0.68rem; color: #8b5a2b; font-weight: bold; }
 .skill-value { font-size: 0.82rem; font-weight: bold; color: #d4af37; }
+
+.skill-search {
+    width: 100%;
+    margin: 0.6rem 0 0.4rem;
+    padding: 0.3rem 0.55rem;
+    background: #191810;
+    border: 1px solid #5e4128;
+    border-radius: 2px;
+    color: #e4d8b4;
+    font-size: 0.8rem;
+}
+.skill-search:focus { outline: none; border-color: #d4af37; }
+.other-skills { max-height: 160px; overflow-y: auto; }
 
 /* Talents */
 .talents-list { display: flex; flex-direction: column; gap: 0.3rem; }

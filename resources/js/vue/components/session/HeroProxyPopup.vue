@@ -49,14 +49,14 @@
                     <div class="hp-skills-list">
                         <div
                             v-for="s in heroData.skills"
-                            :key="s.id"
+                            :key="s.hero_skill_id"
                             class="hp-skill-chip"
                             :class="{ rollable: !!s.characteristic, hurdled: s.hurdled }"
-                            @click="s.characteristic && roll(s.characteristic, s.name)"
+                            @click="s.characteristic && roll(s.characteristic, s.name, s.hero_skill_id)"
                         >
                             <span class="hp-skill-name">{{ s.name }}</span>
                             <span v-if="s.characteristic" class="hp-skill-char">{{ s.characteristic }}</span>
-                            <span v-if="s.value != null" class="hp-skill-val">{{ s.value }}</span>
+                            <span v-if="s.value != null" class="hp-skill-val">{{ s.value + s.skill_bonus }}</span>
                         </div>
                     </div>
                 </section>
@@ -102,6 +102,8 @@ defineEmits<{ (e: 'close'): void }>();
 
 interface HeroSkill {
     id: number;
+    hero_skill_id: number;
+    skill_bonus: number;
     name: string;
     characteristic: string;
     value: number | null;
@@ -128,7 +130,7 @@ const charKeys = ['WW', 'US', 'K', 'Odp', 'Zr', 'Int', 'SW', 'Ogd', 'A', 'Żyw',
 
 // ── Rzut ─────────────────────────────────────────────────────────────────────
 
-const roll = async (characteristic: string, label: string): Promise<void> => {
+const roll = async (characteristic: string, label: string, heroSkillId: number | null = null): Promise<void> => {
     if (isRolling.value || !heroData.value) return;
     isRolling.value  = true;
     rolledLabel.value = null;
@@ -136,6 +138,7 @@ const roll = async (characteristic: string, label: string): Promise<void> => {
         await axios.post(`/session/heroes/${heroData.value.id}/roll`, {
             characteristic,
             label,
+            hero_skill_id: heroSkillId,
             modifier: modifier.value,
             half: half.value,
         });

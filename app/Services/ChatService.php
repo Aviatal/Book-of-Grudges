@@ -101,7 +101,7 @@ class ChatService
                     'is_purchased'         => (bool) $heroSkill,
                     'additional_name'      => $heroSkill?->pivot->additional_skill_name,
                     'hero_skill_id'        => $heroSkill?->pivot->id,
-                    'skill_bonus'          => $this->skillBonus($heroSkill),
+                    'skill_bonus'          => SkillTestOutcome::skillBonus($heroSkill),
                 ]))
             ->values()
             ->toArray();
@@ -125,17 +125,7 @@ class ChatService
             return $purchased->first(fn (Skill $owned) => $owned->pivot->id === $heroSkillId);
         }
 
-        return $purchased->sortByDesc(fn (Skill $owned) => $this->skillBonus($owned))->first();
-    }
-
-    // Poziomy się nie sumują: drugi daje łącznie +20.
-    private function skillBonus(?Skill $heroSkill): int
-    {
-        return match (true) {
-            (bool) $heroSkill?->pivot->second_level => 20,
-            (bool) $heroSkill?->pivot->first_level => 10,
-            default => 0,
-        };
+        return $purchased->sortByDesc(fn (Skill $owned) => SkillTestOutcome::skillBonus($owned))->first();
     }
 
     public function rollCharacteristic(User $user, string $characteristic, int $campaignId, int $modifier = 0, bool $half = false, bool $fortuneReroll = false): Message
@@ -223,7 +213,7 @@ class ChatService
         $charValue = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
 
         $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
-        $skillBonus = $this->skillBonus($heroSkill);
+        $skillBonus = SkillTestOutcome::skillBonus($heroSkill);
         $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
 
         $base = $half ? intdiv($charValue, 2) : $charValue;
@@ -488,7 +478,7 @@ class ChatService
         $charValue = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
 
         $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
-        $skillBonus = $this->skillBonus($heroSkill);
+        $skillBonus = SkillTestOutcome::skillBonus($heroSkill);
         $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
 
         $base = $half ? intdiv($charValue, 2) : $charValue;
