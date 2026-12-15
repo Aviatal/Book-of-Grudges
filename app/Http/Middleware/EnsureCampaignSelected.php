@@ -29,7 +29,7 @@ class EnsureCampaignSelected
 
         View::share('currentCampaign', $campaign);
         View::share('isCampaignGm', $membership->isGm());
-        View::share('isSuperadmin', (bool) $user->is_superadmin);
+        View::share('isSuperadmin', $user->isSuperadmin());
         View::share('currentCampaignHero', $user->heroInCampaign($campaign->id));
 
         return $next($request);

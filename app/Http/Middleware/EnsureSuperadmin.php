@@ -11,7 +11,7 @@ class EnsureSuperadmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user()?->getAttribute('is_superadmin')) {
+        if ($request->user()?->isSuperadmin()) {
             // Te trasy nie przechodzą przez EnsureCampaignSelected, a sidebar potrzebuje tej flagi.
             View::share('isSuperadmin', true);
 

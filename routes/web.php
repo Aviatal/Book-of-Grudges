@@ -217,9 +217,9 @@ Route::middleware(['auth', 'verified', 'campaign.selected', 'campaign.gm'])->pre
 
 // PANEL SUPERADMINA — niezależny od bieżącej kampanii; kampanie i bohaterowie tylko do odczytu, użytkownicy z edycją/usuwaniem
 Route::middleware(['auth', 'verified', 'superadmin'])->prefix('panel/superadmin')->group(function () {
-    Route::get('/', [SuperadminController::class, 'index'])->name('panel.superadmin.index');
+    Route::get('/', [SuperadminController::class, 'index'])->name('panel.superadmin.index')->can('campaigns.view-all');
 
-    Route::prefix('uzytkownicy')->name('panel.superadmin.users.')->group(function () {
+    Route::prefix('uzytkownicy')->middleware('can:users.manage')->name('panel.superadmin.users.')->group(function () {
         Route::get('/', [SuperadminUsersController::class, 'index'])->name('index');
         Route::get('/{user}', [SuperadminUsersController::class, 'show'])->name('show')->whereNumber('user');
         Route::get('/{user}/edytuj', [SuperadminUsersController::class, 'edit'])->name('edit')->whereNumber('user');
@@ -228,7 +228,7 @@ Route::middleware(['auth', 'verified', 'superadmin'])->prefix('panel/superadmin'
     });
 
     Route::get('/bohaterowie/{heroId}', [SuperadminHeroesController::class, 'show'])
-        ->name('panel.superadmin.heroes.show')->whereNumber('heroId');
+        ->name('panel.superadmin.heroes.show')->whereNumber('heroId')->can('campaigns.view-all');
 
-    Route::get('/{campaign}', [SuperadminController::class, 'show'])->name('panel.superadmin.show')->whereNumber('campaign');
+    Route::get('/{campaign}', [SuperadminController::class, 'show'])->name('panel.superadmin.show')->whereNumber('campaign')->can('campaigns.view-all');
 });
