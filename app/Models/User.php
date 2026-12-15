@@ -51,6 +51,14 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    /**
+     * Globalna rola, niezależna od roli w kampanii (MG/gracz) — nie daje żadnych uprawnień MG.
+     */
+    public function isSuperadmin(): bool
+    {
+        return (bool) $this->is_superadmin;
+    }
+
     public function sendEmailVerificationNotification(): void
     {
         $this->notify(new VerifyEmailNotification);
