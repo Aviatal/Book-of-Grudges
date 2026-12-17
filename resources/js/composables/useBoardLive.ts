@@ -29,6 +29,11 @@ const CHUNK = 40;
 // Przedział id dla tymczasowych podglądów. Dodatni i duży, bo mgła sortuje się po id,
 // a świeży kształt musi leżeć na wierzchu.
 const PREVIEW_ID_BASE = 4_000_000_000_000_000;
+// Podgląd bez dalszych wiadomości przez tyle czasu uznajemy za porzucony (np. MG zamknął kartę)
+export const PREVIEW_TTL_MS = 30_000;
+
+/** Kształt istniejący tylko u nas: ujemne id (kawałek po gumce) albo tymczasowe z Date.now(). */
+export const isUnsavedId = (id: number): boolean => id < 0 || (id >= 1_000_000_000_000 && id < PREVIEW_ID_BASE);
 
 const chunk = <T>(items: T[], size: number): T[][] =>
     Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
@@ -133,6 +138,13 @@ export const useBoardLive = (options: {
 
     // ── Odbiór ───────────────────────────────────────────────────────────────
     let lastPieceId = 0;
+    const previewTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+    const dropPreview = (id: number): void => {
+        clearTimeout(previewTimers.get(id));
+        previewTimers.delete(id);
+        drawings.value = drawings.value.filter(d => d.id !== id);
+    };
 
     const applyShape = (shape: DrawingData, from: number): void => {
         const id = PREVIEW_ID_BASE + shape.id;
@@ -144,6 +156,9 @@ export const useBoardLive = (options: {
         } else {
             Object.assign(current, shape, { id });
         }
+
+        clearTimeout(previewTimers.get(id));
+        previewTimers.set(id, setTimeout(() => dropPreview(id), PREVIEW_TTL_MS));
     };
 
     const applyErase = (segments: [Point, Point][], radius: number, layers: DrawingLayerId[]): void => {
@@ -176,7 +191,7 @@ export const useBoardLive = (options: {
                 applyShape(message.shape, message.from);
                 break;
             case 'shape-done':
-                drawings.value = drawings.value.filter(d => d.id !== PREVIEW_ID_BASE + message.id);
+                dropPreview(PREVIEW_ID_BASE + message.id);
                 break;
             case 'erase':
                 applyErase(message.segments, message.radius, message.layers);
