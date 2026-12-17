@@ -403,7 +403,8 @@
             <!-- Warstwa Mgły Wojny -->
             <v-layer
                 v-if="fogEnabled && (!hasDrawingPermission || !gmFogVisible)"
-                :config="{ opacity: hasDrawingPermission ? 0.6 : 1, listening: false }"
+                ref="fogLayerRef"
+                :config="{ listening: false }"
             >
                 <!-- Pełne pokrycie mgłą -->
                 <v-rect
@@ -437,7 +438,7 @@
                 @dragend="handleGroupDragEnd"
             >
                 <v-group
-                    v-for="token in mapTokens"
+                    v-for="token in visibleMapTokens"
                     :key="token.id"
                     :config="{
                         id: String(token.id),
@@ -570,7 +571,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useToast } from 'vue-toast-notification';
 import { emitter } from '../../../emitter';
 import axios from 'axios';
@@ -588,12 +589,13 @@ import RollPicker from '../../components/session/RollPicker.vue';
 import PrivateChatPanel from '../../components/session/PrivateChatPanel.vue';
 import SpendFatePoint from '../../components/SpendFatePoint.vue';
 import { useHeroSkills } from '../../../composables/useHeroSkills';
-import { useBoardLive } from '../../../composables/useBoardLive';
+import { isUnsavedId, useBoardLive } from '../../../composables/useBoardLive';
 import { eraseFromDrawing } from '../../../utils/eraser';
 import { splitStroke } from '../../../utils/stroke';
 import { playDiceSound } from '../../../utils/sound';
 import { parseSkillTest } from '../../../utils/chatMessageParsers';
 import { getApiErrorMessage } from '../../../utils/apiError';
+import { isPointRevealed } from '../../../utils/fog';
 
 const props = defineProps<{
     userId: number,
@@ -655,7 +657,12 @@ const onLuckSpent = () => { fortunePoints.value = Math.max(0, fortunePoints.valu
 const subscribeRealtime = (): void => {
     live.listen();
 
+    // `subscribed` odpala się też po każdym wznowieniu połączenia. Zdarzeń z przerwy Reverb
+    // nie powtarza, więc pobieramy stan od nowa.
     window.Echo.private(`token-move.${props.campaignId}`)
+        .subscribed(() => {
+            fetchTokens().catch((e: unknown) => console.error('Błąd pobierania tokenów', e));
+        })
         .listen('.move', (e: MoveTokenEvent) => {
             moveToken(e.id, e.x, e.y);
         })
@@ -699,6 +706,9 @@ const subscribeRealtime = (): void => {
     }
 
     window.Echo.private(`drawings.${props.campaignId}`)
+        .subscribed(() => {
+            fetchDrawings().catch((e: unknown) => console.error('Błąd pobierania rysunków', e));
+        })
         .listen('.drawing-update', onDrawingUpdate)
         .listen('.drawing-create', onDrawingCreate)
         .listen('.drawing-delete', (e: { drawingId: number }) => {
@@ -759,6 +769,10 @@ const isDrawing = ref(false);
 // Id kształtu aktualnie rysowanego lokalnie — nie polegamy na "ostatnim w tablicy",
 // bo broadcast z innego klienta może w międzyczasie dopchnąć swój kształt na koniec.
 const drawingInProgressId = ref<number | null>(null);
+// Tymczasowe id do czasu odpowiedzi serwera. Sam Date.now() powtarza się w obrębie milisekundy
+// (włączenie mgły i pierwszy obszar powstają w jednym zdarzeniu), stąd wymuszone rosnące wartości.
+let lastTempId = 0;
+const nextTempId = (): number => (lastTempId = Math.max(Date.now(), lastTempId + 1));
 const selectedShapeId = ref<number | null>(null);
 const selectedDrawingIds = ref<number[]>([]);
 const drawingSelectionBox = ref({ x: 0, y: 0, width: 0, height: 0, visible: false });
@@ -830,6 +844,25 @@ const fogShapesOrdered = computed(() =>
     fogShapes.value.slice().sort((a, b) => a.id - b.id)
 );
 
+// Dopóki rysunki się nie wczytają, nie wiadomo, czy mgła jest włączona.
+const drawingsLoaded = ref(false);
+// Gracz nie widzi NPC, których środek leży pod mgłą. Żetony bohaterów są widoczne zawsze.
+const visibleMapTokens = computed(() => {
+    if (props.hasDrawingPermission) return mapTokens.value;
+    return mapTokens.value.filter(t =>
+        t.hero_id != null
+        || (drawingsLoaded.value && (!fogEnabled.value || isPointRevealed(fogShapesOrdered.value, t.x, t.y)))
+    );
+});
+
+// Przezroczystość mgły dla MG ustawiamy na całym canvasie warstwy. Opacity Konvy działa osobno
+// na każdy kształt, więc odkryte obszary zostawały przyciemnione.
+const fogLayerRef = ref();
+watch(fogLayerRef, (layer) => {
+    if (!layer || !props.hasDrawingPermission) return;
+    layer.getNode().getNativeCanvasElement().style.opacity = '0.6';
+}, { flush: 'post' });
+
 const colors = [
     { name: 'Niebieski', value: '#00a1ff' },
     { name: 'Czerwony', value: '#ff4d4d' },
@@ -856,8 +889,23 @@ const activeLayerId = ref<DrawingLayerId | 'tokens'>('map');
 const tokenLayerVisible = ref(true);
 const tokenLayerLocked = ref(false);
 
+// Po zapisie podmienia tymczasowe id na serwerowe. Zwraca false, gdy kształt w międzyczasie usunięto.
+const adoptSavedId = (tempId: number, savedId: number): boolean => {
+    const local = drawings.value.find(d => d.id === tempId);
+    if (!local) return false;
+    // Ponowne pobranie stanu mogło już przynieść zapisaną kopię
+    if (drawings.value.some(d => d.id === savedId)) {
+        drawings.value = drawings.value.filter(d => d.id !== tempId);
+    } else {
+        local.id = savedId;
+    }
+    return true;
+};
+
 const fetchDrawings = async () => {
     const { data } = await axios.get('/session/drawings');
+    // Kształty jeszcze niezapisane na serwerze przetrwają ponowne pobranie; cudze podglądy znikają
+    const unsaved = drawings.value.filter(d => isUnsavedId(d.id));
     drawings.value = data.map((d: any): DrawingData => ({
         ...d.data,
         // id i layer muszą być PO spreadzie, żeby nie zostały nadpisane przez d.data
@@ -865,7 +913,9 @@ const fetchDrawings = async () => {
         type: d.type,
         layer: (d.layer === 'gm' ? 'gm' : 'map') as DrawingLayerId,
     }));
+    drawings.value.push(...unsaved);
     drawings.value.forEach(loadDrawingImage);
+    drawingsLoaded.value = true;
 };
 
 const fetchTokens = async () => {
@@ -1185,10 +1235,7 @@ const finishErasing = async (): Promise<void> => {
             const tempId = piece.id;
             const { id: _id, layer, type, ...shapeData } = piece;
             const { data } = await axios.post<{ id: number }>('/session/drawings/store', { type, layer, data: shapeData });
-            const current = drawings.value.find(d => d.id === tempId);
-            if (current) {
-                current.id = data.id;
-            } else {
+            if (!adoptSavedId(tempId, data.id)) {
                 // Kawałek został wytarty, zanim serwer zdążył go zapisać
                 await axios.delete(`/session/drawings/${data.id}`);
             }
@@ -1346,7 +1393,7 @@ const toggleFog = async (): Promise<void> => {
             axios.delete(`/session/drawings/${id}`).catch((e: unknown) => console.error('Błąd wyłączania mgły', e))
         ));
     } else {
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawings.value.push({
             id: tempId, type: 'fog_meta', layer: 'map' as DrawingLayerId,
             x: 0, y: 0, width: 0, height: 0, points: [], strokeWidth: 0, scaleX: 1, scaleY: 1, rotation: 0,
@@ -1356,8 +1403,7 @@ const toggleFog = async (): Promise<void> => {
                 type: 'fog_meta', layer: 'map',
                 data: { x: 0, y: 0, width: 0, height: 0, points: [], strokeWidth: 0, scaleX: 1, scaleY: 1, rotation: 0 },
             });
-            const meta = drawings.value.find(d => d.id === tempId);
-            if (meta) meta.id = data.id;
+            adoptSavedId(tempId, data.id);
         } catch (e: unknown) {
             drawings.value = drawings.value.filter(d => d.id !== tempId);
             console.error('Błąd włączania mgły', e);
@@ -1648,6 +1694,9 @@ const handleStageMouseDown = (e: any) => {
         }
         return;
     }
+    // Gdyby przeglądarka zgubiła puszczenie przycisku (np. menu kontekstowe), domykamy poprzedni
+    // kształt, zanim zaczniemy następny — inaczej jego podgląd zostałby u graczy
+    finishDrawing();
     if (activeTool.value === 'eraser') {
         if (e.evt.button === 0) startErasing(e);
         return;
@@ -1671,7 +1720,7 @@ const handleStageMouseDown = (e: any) => {
         if (!fogEnabled.value) { toggleFog(); }
         const pos = e.target.getStage().getRelativePointerPosition();
         isDrawing.value = true;
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawingInProgressId.value = tempId;
         drawings.value.push({
             id: tempId,
@@ -1689,7 +1738,7 @@ const handleStageMouseDown = (e: any) => {
 
     if (activeTool.value === 'pen') {
         isDrawing.value = true;
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawingInProgressId.value = tempId;
         drawings.value.push({
             id: tempId,
@@ -1711,7 +1760,7 @@ const handleStageMouseDown = (e: any) => {
         } as DrawingData);
     } else if (activeTool.value === 'rect') {
         isDrawing.value = true;
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawingInProgressId.value = tempId;
         drawings.value.push({
             id: tempId,
@@ -1895,6 +1944,41 @@ const rollInitiative = async () => {
     }
 };
 
+// Zapisuje rysowany kształt. Wołane z planszy i z okna, więc drugie wywołanie nic nie robi.
+const finishDrawing = async (): Promise<void> => {
+    if (!isDrawing.value) return;
+    isDrawing.value = false;
+    const lastShape = drawings.value.find(d => d.id === drawingInProgressId.value);
+    drawingInProgressId.value = null;
+    if (!lastShape) return;
+    const tempId = lastShape.id;
+    // Pomijamy zbyt małe kształty (klik bez przeciągnięcia)
+    if ((lastShape.type === 'fog' || lastShape.type === 'fog_hide') && Math.abs(lastShape.width) < 5 && Math.abs(lastShape.height) < 5) {
+        drawings.value = drawings.value.filter(d => d.id !== tempId);
+        live.finishShape(tempId);
+        return;
+    }
+    live.flush();
+    // Długą kreskę zapisujemy w częściach, żeby każda dotarła do graczy
+    const parts = lastShape.type === 'pen'
+        ? splitStroke(lastShape.points).map((points, i) => ({ ...lastShape, points, id: tempId + i }))
+        : [{ ...lastShape }];
+    drawings.value.splice(drawings.value.indexOf(lastShape), 1, ...parts);
+    // Po kolei, żeby id (a więc i kolejność rysowania) zgadzały się z przebiegiem linii
+    for (const part of parts) {
+        const { id: partId, layer, type, ...shapeData } = part;
+        try {
+            const { data } = await axios.post<{ id: number }>('/session/drawings/store', { type, layer, data: shapeData });
+            // Usunięty w trakcie zapisu (np. „Wyczyść”) — nie może zostać na serwerze
+            if (!adoptSavedId(partId, data.id)) await axios.delete(`/session/drawings/${data.id}`);
+        } catch (error: unknown) {
+            console.error('Błąd zapisu rysunku', error);
+            drawings.value = drawings.value.filter(d => d.id !== partId);
+        }
+    }
+    live.finishShape(tempId);
+};
+
 const handleStageMouseUp = async (e: any) => {
     if (isPanning.value) {
         isPanning.value = false;
@@ -1982,38 +2066,7 @@ const handleStageMouseUp = async (e: any) => {
         }
         return;
     }
-    if (isDrawing.value) {
-        isDrawing.value = false;
-        const lastShape = drawings.value.find(d => d.id === drawingInProgressId.value);
-        drawingInProgressId.value = null;
-        if (!lastShape) { handleSelectionEnd(); return; }
-        const tempId = lastShape.id;
-        // Pomijamy zbyt małe kształty (klik bez przeciągnięcia)
-        if ((lastShape.type === 'fog' || lastShape.type === 'fog_hide') && Math.abs(lastShape.width) < 5 && Math.abs(lastShape.height) < 5) {
-            drawings.value = drawings.value.filter(d => d.id !== tempId);
-            live.finishShape(tempId);
-            return;
-        }
-        live.flush();
-        // Długą kreskę zapisujemy w częściach, żeby każda dotarła do graczy
-        const parts = lastShape.type === 'pen'
-            ? splitStroke(lastShape.points).map((points, i) => ({ ...lastShape, points, id: tempId + i }))
-            : [{ ...lastShape }];
-        drawings.value.splice(drawings.value.indexOf(lastShape), 1, ...parts);
-        // Po kolei, żeby id (a więc i kolejność rysowania) zgadzały się z przebiegiem linii
-        for (const part of parts) {
-            const { id: partId, layer, type, ...shapeData } = part;
-            try {
-                const { data } = await axios.post<{ id: number }>('/session/drawings/store', { type, layer, data: shapeData });
-                const saved = drawings.value.find(d => d.id === partId);
-                if (saved) saved.id = data.id;
-            } catch (error: unknown) {
-                console.error('Błąd zapisu rysunku', error);
-                drawings.value = drawings.value.filter(d => d.id !== partId);
-            }
-        }
-        live.finishShape(tempId);
-    }
+    await finishDrawing();
     handleSelectionEnd();
 };
 
@@ -2027,8 +2080,17 @@ const handleKeyDown = (e: KeyboardEvent): void => {
 
 const handleWindowMouseUp = (e: MouseEvent): void => {
     if (e.button === 1) isPanning.value = false;
-    // Puszczenie przycisku poza planszą (np. nad panelem) też kończy wymazywanie
-    if (e.button === 0) finishErasing();
+    // Puszczenie przycisku poza planszą (np. nad panelem) też kończy rysowanie i wymazywanie
+    if (e.button === 0) {
+        finishDrawing();
+        finishErasing();
+    }
+};
+
+// Po przełączeniu okna przeglądarka może w ogóle nie zgłosić puszczenia przycisku
+const handleWindowBlur = (): void => {
+    finishDrawing();
+    finishErasing();
 };
 
 const onToggleBoard = async (): Promise<void> => {
@@ -2050,6 +2112,7 @@ onMounted(async () => {
     window.addEventListener('resize', updateSize);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('mouseup', handleWindowMouseUp);
+    window.addEventListener('blur', handleWindowBlur);
 
     subscribeRealtime();
     emitter.on('luck-spent', onLuckSpent);
@@ -2073,6 +2136,7 @@ onUnmounted(() => {
     window.removeEventListener('resize', updateSize);
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('mouseup', handleWindowMouseUp);
+    window.removeEventListener('blur', handleWindowBlur);
     emitter.off('luck-spent', onLuckSpent);
     REALTIME_CHANNELS.value.forEach(channel => window.Echo.leave(channel));
 });
