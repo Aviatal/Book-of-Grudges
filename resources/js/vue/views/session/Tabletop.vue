@@ -403,7 +403,8 @@
             <!-- Warstwa Mgły Wojny -->
             <v-layer
                 v-if="fogEnabled && (!hasDrawingPermission || !gmFogVisible)"
-                :config="{ opacity: hasDrawingPermission ? 0.6 : 1, listening: false }"
+                ref="fogLayerRef"
+                :config="{ listening: false }"
             >
                 <!-- Pełne pokrycie mgłą -->
                 <v-rect
@@ -437,7 +438,7 @@
                 @dragend="handleGroupDragEnd"
             >
                 <v-group
-                    v-for="token in mapTokens"
+                    v-for="token in visibleMapTokens"
                     :key="token.id"
                     :config="{
                         id: String(token.id),
@@ -570,7 +571,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useToast } from 'vue-toast-notification';
 import { emitter } from '../../../emitter';
 import axios from 'axios';
@@ -594,6 +595,7 @@ import { splitStroke } from '../../../utils/stroke';
 import { playDiceSound } from '../../../utils/sound';
 import { parseSkillTest } from '../../../utils/chatMessageParsers';
 import { getApiErrorMessage } from '../../../utils/apiError';
+import { isPointRevealed } from '../../../utils/fog';
 
 const props = defineProps<{
     userId: number,
@@ -767,6 +769,10 @@ const isDrawing = ref(false);
 // Id kształtu aktualnie rysowanego lokalnie — nie polegamy na "ostatnim w tablicy",
 // bo broadcast z innego klienta może w międzyczasie dopchnąć swój kształt na koniec.
 const drawingInProgressId = ref<number | null>(null);
+// Tymczasowe id do czasu odpowiedzi serwera. Sam Date.now() powtarza się w obrębie milisekundy
+// (włączenie mgły i pierwszy obszar powstają w jednym zdarzeniu), stąd wymuszone rosnące wartości.
+let lastTempId = 0;
+const nextTempId = (): number => (lastTempId = Math.max(Date.now(), lastTempId + 1));
 const selectedShapeId = ref<number | null>(null);
 const selectedDrawingIds = ref<number[]>([]);
 const drawingSelectionBox = ref({ x: 0, y: 0, width: 0, height: 0, visible: false });
@@ -838,6 +844,25 @@ const fogShapesOrdered = computed(() =>
     fogShapes.value.slice().sort((a, b) => a.id - b.id)
 );
 
+// Dopóki rysunki się nie wczytają, nie wiadomo, czy mgła jest włączona.
+const drawingsLoaded = ref(false);
+// Gracz nie widzi NPC, których środek leży pod mgłą. Żetony bohaterów są widoczne zawsze.
+const visibleMapTokens = computed(() => {
+    if (props.hasDrawingPermission) return mapTokens.value;
+    return mapTokens.value.filter(t =>
+        t.hero_id != null
+        || (drawingsLoaded.value && (!fogEnabled.value || isPointRevealed(fogShapesOrdered.value, t.x, t.y)))
+    );
+});
+
+// Przezroczystość mgły dla MG ustawiamy na całym canvasie warstwy. Opacity Konvy działa osobno
+// na każdy kształt, więc odkryte obszary zostawały przyciemnione.
+const fogLayerRef = ref();
+watch(fogLayerRef, (layer) => {
+    if (!layer || !props.hasDrawingPermission) return;
+    layer.getNode().getNativeCanvasElement().style.opacity = '0.6';
+}, { flush: 'post' });
+
 const colors = [
     { name: 'Niebieski', value: '#00a1ff' },
     { name: 'Czerwony', value: '#ff4d4d' },
@@ -890,6 +915,7 @@ const fetchDrawings = async () => {
     }));
     drawings.value.push(...unsaved);
     drawings.value.forEach(loadDrawingImage);
+    drawingsLoaded.value = true;
 };
 
 const fetchTokens = async () => {
@@ -1367,7 +1393,7 @@ const toggleFog = async (): Promise<void> => {
             axios.delete(`/session/drawings/${id}`).catch((e: unknown) => console.error('Błąd wyłączania mgły', e))
         ));
     } else {
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawings.value.push({
             id: tempId, type: 'fog_meta', layer: 'map' as DrawingLayerId,
             x: 0, y: 0, width: 0, height: 0, points: [], strokeWidth: 0, scaleX: 1, scaleY: 1, rotation: 0,
@@ -1694,7 +1720,7 @@ const handleStageMouseDown = (e: any) => {
         if (!fogEnabled.value) { toggleFog(); }
         const pos = e.target.getStage().getRelativePointerPosition();
         isDrawing.value = true;
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawingInProgressId.value = tempId;
         drawings.value.push({
             id: tempId,
@@ -1712,7 +1738,7 @@ const handleStageMouseDown = (e: any) => {
 
     if (activeTool.value === 'pen') {
         isDrawing.value = true;
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawingInProgressId.value = tempId;
         drawings.value.push({
             id: tempId,
@@ -1734,7 +1760,7 @@ const handleStageMouseDown = (e: any) => {
         } as DrawingData);
     } else if (activeTool.value === 'rect') {
         isDrawing.value = true;
-        const tempId = Date.now();
+        const tempId = nextTempId();
         drawingInProgressId.value = tempId;
         drawings.value.push({
             id: tempId,
