@@ -3,6 +3,7 @@
 use App\Http\Controllers\AssetsController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CombatController;
+use App\Http\Controllers\CriticalHitsController;
 use App\Http\Controllers\ArmorsController;
 use App\Http\Controllers\CharactersController;
 use App\Http\Controllers\ChatController;
@@ -180,6 +181,11 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
 
     Route::get('/professions/get-professions', [ProfessionsController::class, 'getProfessions'])->name('get-professions');
 });
+
+// Kompendium tylko dla MG bieżącej kampanii
+Route::get('/trafienia-krytyczne', [CriticalHitsController::class, 'index'])
+    ->middleware(['auth', 'verified', 'campaign.selected', 'campaign.gm'])
+    ->name('critical-hits.index');
 
 //PANEL MG (kampania bieżąca)
 Route::middleware(['auth', 'verified', 'campaign.selected', 'campaign.gm'])->prefix('panel')->group(function (){
