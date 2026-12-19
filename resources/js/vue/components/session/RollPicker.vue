@@ -9,8 +9,13 @@
         <button class="roll-btn" @click="toggleDicePicker" :disabled="disabled" :class="{ active: showDicePicker }">
             🎲 Rzut kośćmi
         </button>
+        <button v-if="armorHeroId" class="roll-btn" @click="toggleArmor" :class="{ active: showArmor }">
+            🛡️ Pancerz
+        </button>
         <slot name="actions" />
     </div>
+
+    <DamageReductionPanel v-if="showArmor && armorHeroId" :hero-id="armorHeroId" />
 
     <div v-if="showDicePicker" class="dice-picker">
         <div class="dice-picker-count">
@@ -135,6 +140,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import type { SkillOption, WeaponOption } from '../../../composables/useHeroSkills';
+import DamageReductionPanel from './DamageReductionPanel.vue';
 
 const props = defineProps<{
     skills: SkillOption[];
@@ -145,6 +151,8 @@ const props = defineProps<{
     disabled?: boolean;
     // Testy cech i umiejętności liczą się z karty bohatera — bez niego zostają same kości
     canTestSkills: boolean;
+    // Bohater, którego redukcję obrażeń można podejrzeć — bez niego nie ma przycisku „Pancerz”
+    armorHeroId?: number;
 }>();
 
 const emit = defineEmits<{
@@ -159,6 +167,7 @@ const emit = defineEmits<{
 const showSkillPicker = ref(false);
 const showDicePicker = ref(false);
 const showAttackPicker = ref(false);
+const showArmor = ref(false);
 const diceCount = ref(1);
 const skillSearch = ref('');
 const skillModifier = ref(0);
@@ -189,6 +198,7 @@ const toggleSkillPicker = () => {
     if (showSkillPicker.value) {
         showDicePicker.value = false;
         showAttackPicker.value = false;
+        showArmor.value = false;
         emit('ensure-skills-loaded');
     }
 };
@@ -198,6 +208,7 @@ const toggleAttackPicker = () => {
     if (showAttackPicker.value) {
         showSkillPicker.value = false;
         showDicePicker.value = false;
+        showArmor.value = false;
         emit('load-weapons');
     }
 };
@@ -206,6 +217,16 @@ const toggleDicePicker = () => {
     showDicePicker.value = !showDicePicker.value;
     if (showDicePicker.value) {
         showSkillPicker.value = false;
+        showAttackPicker.value = false;
+        showArmor.value = false;
+    }
+};
+
+const toggleArmor = () => {
+    showArmor.value = !showArmor.value;
+    if (showArmor.value) {
+        showSkillPicker.value = false;
+        showDicePicker.value = false;
         showAttackPicker.value = false;
     }
 };
@@ -247,6 +268,7 @@ const rollDice = (sides: number) => {
 /* Przyciski z rodzica (np. punkt przeznaczenia) mają własne style i w pasku nie rozciągają się na całą szerokość */
 .chat-actions :slotted(button) {
     width: auto;
+    margin-left: auto;
 }
 
 .roll-btn {

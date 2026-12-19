@@ -9,6 +9,7 @@ use App\Models\Skill;
 use App\Models\Token;
 use App\Repositories\ChatRepository;
 use App\Support\CurrentCampaign;
+use App\Support\DamageReduction;
 use App\Support\HitLocation;
 use App\Support\SkillTestOutcome;
 use Illuminate\Http\JsonResponse;
@@ -492,6 +493,14 @@ class CombatController extends Controller
             'characteristics' => $characteristics,
             'skills'          => $skills,
         ]);
+    }
+
+    // ── GET /session/heroes/{hero}/damage-reduction ───────────────────────────
+    public function heroDamageReduction(Hero $hero): JsonResponse
+    {
+        $this->authorizeHeroAccess($hero);
+
+        return response()->json(DamageReduction::forHero($hero));
     }
 
     // ── POST /session/heroes/{hero}/roll ──────────────────────────────────────
