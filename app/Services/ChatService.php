@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Weapon;
 use App\Repositories\ChatRepository;
 use App\Repositories\FortunePointsSatisfactionRepository;
+use App\Support\HitLocation;
 use App\Support\SkillTestOutcome;
 use App\Support\WeaponAttack;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -430,6 +431,7 @@ class ChatService
             'passed'               => $passed,
             'fumble'               => SkillTestOutcome::isFumble($roll),
             'levels'               => SkillTestOutcome::levels($roll, $effectiveValue),
+            'hit_location'         => HitLocation::forTest($characteristic, $roll, $effectiveValue),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 

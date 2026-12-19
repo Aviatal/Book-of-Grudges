@@ -69,6 +69,10 @@
                         </span>
                     </div>
                 </div>
+                <div v-if="parseSkillTest(msg.text)?.hit_location" class="skill-card-hit">
+                    🎯 Trafienie: <strong>{{ parseSkillTest(msg.text)?.hit_location?.label }}</strong>
+                    ({{ formatD100(parseSkillTest(msg.text)?.hit_location?.roll ?? 0) }})
+                </div>
                 <div v-if="canSpendLuckOn(msg)" class="skill-card-luck">
                     <button
                         class="skill-card-luck-btn"
@@ -162,6 +166,9 @@ const attackDice = (text: string): { value: number; dropped: boolean }[] => {
     const kept = rolls.indexOf(attack.roll);
     return rolls.map((value, i) => ({ value, dropped: i !== kept }));
 };
+
+// Zapis k100 jak przy pancerzu: 5 → „05”, 100 → „00”
+const formatD100 = (value: number): string => String(value % 100).padStart(2, '0');
 
 // Punkt szczęścia ma sens tylko po ostatnim rzucie bohatera — starsze rzuty już „się wydarzyły".
 const lastOwnSkillTestId = computed(() => {
@@ -429,6 +436,13 @@ watch(() => props.messages.length, async () => {
 
 .skill-verdict-pass { color: #4caf50; text-shadow: 0 0 8px rgba(76, 175, 80, 0.4); }
 .skill-verdict-fail { color: #f44336; text-shadow: 0 0 8px rgba(244, 67, 54, 0.4); }
+
+.skill-card-hit {
+    margin-top: 6px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #d4af37;
+}
 
 .skill-card-luck {
     display: flex;
