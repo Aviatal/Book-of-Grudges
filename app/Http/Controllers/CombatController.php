@@ -9,6 +9,7 @@ use App\Models\Skill;
 use App\Models\Token;
 use App\Repositories\ChatRepository;
 use App\Support\CurrentCampaign;
+use App\Support\HitLocation;
 use App\Support\SkillTestOutcome;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -546,6 +547,7 @@ class CombatController extends Controller
             'passed'               => $passed,
             'fumble'               => SkillTestOutcome::isFumble($roll),
             'levels'               => SkillTestOutcome::levels($roll, $effective),
+            'hit_location'         => HitLocation::forTest($request->input('characteristic'), $roll, $effective),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         // Wiadomość pod imieniem bohatera, user_id gracza lub MG jako fallback
@@ -607,6 +609,7 @@ class CombatController extends Controller
             'passed'               => $passed,
             'fumble'               => SkillTestOutcome::isFumble($roll),
             'levels'               => SkillTestOutcome::levels($roll, $effective),
+            'hit_location'         => HitLocation::forTest($request->input('characteristic'), $roll, $effective),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
         $message = $this->chatRepository->saveMessage($request->user()->id, $token->name, $text, $this->currentCampaign()->id(), 'skill_test');

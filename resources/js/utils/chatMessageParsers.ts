@@ -14,6 +14,8 @@ export interface SkillTestResult {
     skill_id?: number | null;
     // Powtórka rzutu za punkt szczęścia
     fortune_reroll?: boolean;
+    // Tylko udany test WW lub US; `roll` to odwrócony rzut (100 = „00”)
+    hit_location?: { roll: number; label: string } | null;
 }
 
 export interface DiceRollPayload {
