@@ -118,6 +118,7 @@
                 :is-loading-skills="isLoadingSkills"
                 :disabled="isRollingSkill || isRollingDice"
                 :can-test-skills="heroId > 0"
+                :armor-hero-id="heroId"
                 @ensure-skills-loaded="ensureSkillsLoaded"
                 @roll-characteristic="rollCharacteristic"
                 @roll-skill="rollSkill"

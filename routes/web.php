@@ -138,6 +138,7 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
         Route::get('/assets', [AssetsController::class, 'index'])->name('session.assets.index');
         Route::group(['prefix' => 'heroes'], function () {
             Route::get('/{hero}/proxy', [CombatController::class, 'heroProxySheet']);
+            Route::get('/{hero}/damage-reduction', [CombatController::class, 'heroDamageReduction']);
             Route::post('/{hero}/roll', [CombatController::class, 'heroProxyRoll']);
         });
         Route::group(['prefix' => 'combat'], function () {
