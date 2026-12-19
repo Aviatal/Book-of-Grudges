@@ -73,7 +73,7 @@
             @endif
 
             @php
-                $compendiumOpen = request()->routeIs(['weapons.*', 'armors.*', 'skills-and-talents.*', 'spells.*']);
+                $compendiumOpen = request()->routeIs(['weapons.*', 'armors.*', 'skills-and-talents.*', 'spells.*', 'rules.*']);
             @endphp
             <details {{ $compendiumOpen ? 'open' : '' }} class="group">
                 <summary class="relative flex items-center gap-2.5 px-3 py-2.5 text-base cursor-pointer list-none hover:bg-[#221c14]" style="color: var(--text-body)">
@@ -89,6 +89,7 @@
                     <x-sidebar-nav-link :route="route('skills-and-talents.skills-index')" pattern="skills-and-talents.skills-index">Umiejętności</x-sidebar-nav-link>
                     <x-sidebar-nav-link :route="route('skills-and-talents.talents-index')" pattern="skills-and-talents.talents-index">Zdolności</x-sidebar-nav-link>
                     <x-sidebar-nav-link :route="route('spells.spells-index')" pattern="spells.*">Zaklęcia</x-sidebar-nav-link>
+                    <x-sidebar-nav-link :route="route('rules.index')" pattern="rules.*">Zasady ogólne</x-sidebar-nav-link>
                 </div>
             </details>
 

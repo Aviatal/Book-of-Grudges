@@ -17,6 +17,7 @@ use App\Http\Controllers\Panel\SuperadminHeroesController;
 use App\Http\Controllers\Panel\SuperadminUsersController;
 use App\Http\Controllers\ProfessionsController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\RulesController;
 use App\Http\Controllers\SkillsAndTalentsController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\TokensController;
@@ -40,6 +41,12 @@ Route::group(['prefix' => 'umiejetnosci'], function () {
 Route::group(['prefix' => 'zdolnosci'], function () {
     Route::get('/', [SkillsAndTalentsController::class, 'talentsIndex'])->name('skills-and-talents.talents-index');
     Route::get('/get-talents', [SkillsAndTalentsController::class, 'getTalents'])->name('skills-and-talents.get-talents');
+});
+
+Route::group(['prefix' => 'zasady-ogolne'], function () {
+    Route::get('/', [RulesController::class, 'index'])->name('rules.index');
+    Route::get('/{slug}/pdf', [RulesController::class, 'pdf'])->name('rules.pdf');
+    Route::get('/{slug}', [RulesController::class, 'show'])->name('rules.show');
 });
 
 Route::group(['prefix' => 'zaklecia'], function () {
