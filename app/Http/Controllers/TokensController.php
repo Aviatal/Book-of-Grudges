@@ -17,7 +17,10 @@ class TokensController extends Controller
 {
     public function getTokens(TokensRepository $tokensRepository): \Illuminate\Database\Eloquent\Collection
     {
-        return $tokensRepository->getTokens($this->currentCampaign()->id(), ['hero.user']);
+        $tokens = $tokensRepository->getTokens($this->currentCampaign()->id(), ['hero.user']);
+
+        // Statystyki i Żywotność NPC są tylko dla MG — gracz nie dostaje ich nawet w JSON-ie
+        return $this->currentCampaign()->isGm() ? $tokens : $tokens->makeHidden(['sheet', 'current_wounds']);
     }
     public function getToken(int $id, TokensRepository $tokensRepository): Token
     {

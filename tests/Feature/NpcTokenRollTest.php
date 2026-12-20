@@ -55,6 +55,12 @@ class NpcTokenRollTest extends TestCase
         $session = ['current_campaign_id' => $campaign->id];
 
         $this->actingAs($player)->withSession($session)->patchJson($url, ['current_wounds' => 1])->assertForbidden();
+        $this->actingAs($player)->withSession($session)->getJson('/session/tokens')
+            ->assertOk()
+            ->assertJsonMissingPath('0.sheet')
+            ->assertJsonMissingPath('0.current_wounds');
+        $this->actingAs($gm)->withSession($session)->getJson('/session/tokens')
+            ->assertJsonPath('0.sheet.characteristics.Żyw', 12);
 
         $this->actingAs($gm)->withSession($session)->patchJson($url, ['current_wounds' => 7])->assertOk();
         $this->assertSame(7, $token->fresh()->current_wounds);
