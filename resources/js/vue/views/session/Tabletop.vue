@@ -851,11 +851,11 @@ const fogShapesOrdered = computed(() =>
 
 // Dopóki rysunki się nie wczytają, nie wiadomo, czy mgła jest włączona.
 const drawingsLoaded = ref(false);
-// Gracz nie widzi NPC, których środek leży pod mgłą. Żetony bohaterów są widoczne zawsze.
+// Gracz nie widzi żetonów, których środek leży pod mgłą. Własny bohater jest widoczny zawsze.
 const visibleMapTokens = computed(() => {
     if (props.hasDrawingPermission) return mapTokens.value;
     return mapTokens.value.filter(t =>
-        t.hero_id != null
+        (t.hero_id != null && t.hero_id === props.heroId)
         || (drawingsLoaded.value && (!fogEnabled.value || isPointRevealed(fogShapesOrdered.value, t.x, t.y)))
     );
 });
