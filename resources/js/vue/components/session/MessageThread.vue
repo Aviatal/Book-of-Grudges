@@ -111,6 +111,7 @@
                     </div>
                 </div>
             </div>
+            <SpellCastCard v-else-if="msg.type === 'spell_cast'" :message="msg" />
             <div v-else-if="msg.type === 'dice_roll'" class="message-dice-card">
                 <div class="dice-card-header">
                     <span class="dice-card-icon">🎲</span>
@@ -141,6 +142,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue';
 import type { Message } from '../../../types/Message';
+import SpellCastCard from './SpellCastCard.vue';
 import { parseRoll, parseAttackRoll, parseSkillTest, parseDiceRoll, formatDate, pluralizeLevels } from '../../../utils/chatMessageParsers';
 
 const props = defineProps<{

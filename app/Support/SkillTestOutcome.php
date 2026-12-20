@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Hero;
 use App\Models\Skill;
 
 /**
@@ -24,6 +25,19 @@ class SkillTestOutcome
             (bool) $heroSkill?->pivot->first_level => 10,
             default => 0,
         };
+    }
+
+    /**
+     * Premia ze zdolności do konkretnej umiejętności — na razie tylko „Zmysł magii”.
+     *
+     * @param Hero $hero z relacją `talents`
+     */
+    public static function talentBonus(Hero $hero, Skill $skill): int
+    {
+        $magicSense = in_array($skill->name, ['Splatanie magii', 'Wykrywanie magii'], true)
+            && $hero->talents->contains('name', 'Zmysł magii');
+
+        return $magicSense ? 10 : 0;
     }
 
     /**

@@ -6,6 +6,9 @@
         <button v-if="canTestSkills" class="roll-btn" @click="toggleAttackPicker" :disabled="disabled" :class="{ active: showAttackPicker }">
             ⚔️ Atak
         </button>
+        <button v-if="spellBook" class="roll-btn" @click="toggleSpellPicker" :disabled="disabled" :class="{ active: showSpellPicker }">
+            ✨ Zaklęcia
+        </button>
         <button class="roll-btn" @click="toggleDicePicker" :disabled="disabled" :class="{ active: showDicePicker }">
             🎲 Rzut kośćmi
         </button>
@@ -67,6 +70,14 @@
             </div>
         </div>
     </div>
+
+    <SpellPicker
+        v-if="showSpellPicker && spellBook"
+        :book="spellBook"
+        :disabled="disabled"
+        @cast="castSpell"
+        @channel="(skillId, heroSkillId) => emit('roll-skill', skillId, 0, false, heroSkillId)"
+    />
 
     <div v-if="showSkillPicker" class="skill-picker">
         <div class="skill-picker-modifiers">
@@ -139,7 +150,8 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import type { SkillOption, WeaponOption } from '../../../composables/useHeroSkills';
+import type { SkillOption, SpellBook, SpellRollOptions, WeaponOption } from '../../../composables/useHeroSkills';
+import SpellPicker from './SpellPicker.vue';
 import DamageReductionPanel from './DamageReductionPanel.vue';
 
 const props = defineProps<{
@@ -153,6 +165,8 @@ const props = defineProps<{
     canTestSkills: boolean;
     // Bohater, którego redukcję obrażeń można podejrzeć — bez niego nie ma przycisku „Pancerz”
     armorHeroId?: number;
+    // null = bohater nie czaruje
+    spellBook: SpellBook | null;
 }>();
 
 const emit = defineEmits<{
@@ -162,12 +176,15 @@ const emit = defineEmits<{
     'ensure-skills-loaded': [];
     'roll-attack': [weaponId: number, conditionMet: boolean];
     'load-weapons': [];
+    'load-spells': [];
+    'roll-spell': [options: SpellRollOptions];
 }>();
 
 const showSkillPicker = ref(false);
 const showDicePicker = ref(false);
 const showAttackPicker = ref(false);
 const showArmor = ref(false);
+const showSpellPicker = ref(false);
 const diceCount = ref(1);
 const skillSearch = ref('');
 const skillModifier = ref(0);
@@ -196,6 +213,7 @@ const filteredSkills = computed(() => {
 const toggleSkillPicker = () => {
     showSkillPicker.value = !showSkillPicker.value;
     if (showSkillPicker.value) {
+        showSpellPicker.value = false;
         showDicePicker.value = false;
         showAttackPicker.value = false;
         showArmor.value = false;
@@ -206,6 +224,7 @@ const toggleSkillPicker = () => {
 const toggleAttackPicker = () => {
     showAttackPicker.value = !showAttackPicker.value;
     if (showAttackPicker.value) {
+        showSpellPicker.value = false;
         showSkillPicker.value = false;
         showDicePicker.value = false;
         showArmor.value = false;
@@ -216,6 +235,7 @@ const toggleAttackPicker = () => {
 const toggleDicePicker = () => {
     showDicePicker.value = !showDicePicker.value;
     if (showDicePicker.value) {
+        showSpellPicker.value = false;
         showSkillPicker.value = false;
         showAttackPicker.value = false;
         showArmor.value = false;
@@ -225,15 +245,32 @@ const toggleDicePicker = () => {
 const toggleArmor = () => {
     showArmor.value = !showArmor.value;
     if (showArmor.value) {
+        showSpellPicker.value = false;
         showSkillPicker.value = false;
         showDicePicker.value = false;
         showAttackPicker.value = false;
     }
 };
 
+const toggleSpellPicker = () => {
+    showSpellPicker.value = !showSpellPicker.value;
+    if (showSpellPicker.value) {
+        showSkillPicker.value = false;
+        showDicePicker.value = false;
+        showAttackPicker.value = false;
+        showArmor.value = false;
+        emit('load-spells');
+    }
+};
+
 const rollAttack = (weaponId: number, conditionMet: boolean) => {
     emit('roll-attack', weaponId, conditionMet);
     showAttackPicker.value = false;
+};
+
+const castSpell = (options: SpellRollOptions) => {
+    emit('roll-spell', options);
+    showSpellPicker.value = false;
 };
 
 const rollCharacteristic = (characteristic: string) => {
