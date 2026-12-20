@@ -44,8 +44,8 @@ class ChatHeroSkillsTest extends TestCase
         $chosen = json_decode($service->rollSkill($user, $skill->id, $campaign->id, 10, heroSkillId: $imperium->pivot->id)->text, true);
         $best = json_decode($service->rollSkill($user, $skill->id, $campaign->id, 10)->text, true);
 
-        $this->assertSame(['Imperium', 0, 10], [$chosen['skill'], $chosen['skill_bonus'], $chosen['effective_value']]);
-        $this->assertSame(['Kislev', 20, 30], [$best['skill'], $best['skill_bonus'], $best['effective_value']]);
+        $this->assertSame(['Wiedza testowa (Imperium)', 0, 10], [$chosen['skill'], $chosen['skill_bonus'], $chosen['effective_value']]);
+        $this->assertSame(['Wiedza testowa (Kislev)', 20, 30], [$best['skill'], $best['skill_bonus'], $best['effective_value']]);
     }
 
     public function test_lists_every_specialization_of_a_skill(): void

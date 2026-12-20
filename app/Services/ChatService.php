@@ -401,7 +401,7 @@ class ChatService
 
         $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
         $skillBonus = SkillTestOutcome::skillBonus($heroSkill) + SkillTestOutcome::talentBonus($hero, $skill);
-        $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
+        $skillName = $skill->nameWithSpecialization($heroSkill?->pivot->additional_skill_name);
 
         $base = $half ? intdiv($charValue, 2) : $charValue;
         $effectiveValue = max(0, $base + $skillBonus + $modifier);
@@ -667,7 +667,7 @@ class ChatService
 
         $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
         $skillBonus = SkillTestOutcome::skillBonus($heroSkill) + SkillTestOutcome::talentBonus($hero, $skill);
-        $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
+        $skillName = $skill->nameWithSpecialization($heroSkill?->pivot->additional_skill_name);
 
         $base = $half ? intdiv($charValue, 2) : $charValue;
         $effectiveValue = max(0, $base + $skillBonus + $modifier);
