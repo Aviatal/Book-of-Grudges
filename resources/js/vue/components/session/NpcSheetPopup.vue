@@ -24,6 +24,12 @@
             </div>
 
             <template v-else>
+                <!-- Żywotność (tylko MG) -->
+                <section v-if="canRoll && npcWounds(token)" class="popup-section">
+                    <h4 class="section-title">Żywotność</h4>
+                    <NpcWoundsCounter :token="token" />
+                </section>
+
                 <!-- Characteristics -->
                 <section class="popup-section">
                     <h4 class="section-title">Cechy</h4>
@@ -192,6 +198,8 @@ import { computed, ref, onMounted } from 'vue';
 import axios from 'axios';
 import { Token, NpcSheet } from '@/types/Token';
 import { loadNpcCatalogs, type DbWeapon, type DbArmor, type DbSkill, type DbTalent } from './npcCatalogCache';
+import NpcWoundsCounter from './NpcWoundsCounter.vue';
+import { npcWounds } from './npcWounds';
 
 const props = defineProps<{ token: Token; canRoll?: boolean }>();
 defineEmits<{ (e: 'close'): void }>();

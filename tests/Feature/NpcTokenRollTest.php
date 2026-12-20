@@ -42,6 +42,28 @@ class NpcTokenRollTest extends TestCase
         $this->assertSame(SkillTestOutcome::levels($payload['roll'], 40), $payload['levels']);
     }
 
+    public function test_only_the_gm_can_change_npc_wounds_and_they_are_capped(): void
+    {
+        $gm = User::factory()->create(['is_active' => true]);
+        $player = User::factory()->create(['is_active' => true]);
+        $campaign = Campaign::create(['name' => 'Test', 'owner_id' => $gm->id, 'invite_code' => Str::random(10)]);
+        foreach ([[$gm, CampaignMember::ROLE_GM], [$player, CampaignMember::ROLE_PLAYER]] as [$user, $role]) {
+            CampaignMember::create(['campaign_id' => $campaign->id, 'user_id' => $user->id, 'role' => $role, 'joined_at' => now()]);
+        }
+        $token = Token::create(['name' => 'Zbój', 'x' => 0, 'y' => 0, 'campaign_id' => $campaign->id, 'sheet' => ['characteristics' => ['Żyw' => 12]]]);
+        $url = "/session/tokens/{$token->id}/wounds";
+        $session = ['current_campaign_id' => $campaign->id];
+
+        $this->actingAs($player)->withSession($session)->patchJson($url, ['current_wounds' => 1])->assertForbidden();
+
+        $this->actingAs($gm)->withSession($session)->patchJson($url, ['current_wounds' => 7])->assertOk();
+        $this->assertSame(7, $token->fresh()->current_wounds);
+
+        $this->actingAs($gm)->withSession($session)->patchJson($url, ['current_wounds' => 50])->assertJson(['current_wounds' => 12]);
+        $this->actingAs($gm)->withSession($session)->patchJson($url, ['current_wounds' => -1])->assertUnprocessable();
+        $this->assertSame(12, $token->fresh()->current_wounds);
+    }
+
     public function test_npc_skill_level_raises_the_threshold_only_for_its_characteristic(): void
     {
         $gm = User::factory()->create(['is_active' => true]);

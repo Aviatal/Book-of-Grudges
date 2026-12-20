@@ -292,6 +292,7 @@
                         <div class="npc-token-info">
                             <span class="npc-token-name">{{ token.name }}</span>
                             <span v-if="token.on_map" class="npc-on-map-badge">📍 Na mapie</span>
+                            <NpcWoundsCounter v-if="hasDrawingPermission" :token="token" />
                         </div>
                         <div class="npc-token-actions">
                             <button
@@ -495,6 +496,31 @@
                         y: -58,
                         listening: false
                     }" />
+                    <!-- Żywotność NPC — stale widoczna, tylko dla MG -->
+                    <template v-if="hasDrawingPermission && npcWounds(token)">
+                        <v-rect :config="{
+                            x: -30,
+                            y: 36,
+                            width: 60,
+                            height: 18,
+                            cornerRadius: 9,
+                            fill: npcWounds(token)!.current > 0 ? '#7a1f16' : '#2b2a27',
+                            stroke: '#e4d8b4',
+                            strokeWidth: 1,
+                            listening: false
+                        }" />
+                        <v-text :config="{
+                            text: `❤ ${npcWounds(token)!.current}/${npcWounds(token)!.max}`,
+                            x: -30,
+                            y: 39,
+                            width: 60,
+                            align: 'center',
+                            fontSize: 12,
+                            fontStyle: 'bold',
+                            fill: 'white',
+                            listening: false
+                        }" />
+                    </template>
                 </v-group>
 
                 <v-rect v-if="selectionBox.visible" :config="{
@@ -584,6 +610,8 @@ import {DrawingData, DrawingLayerId} from "@/types/DrawingData";
 import {Message} from "@/types/Message";
 import PingItem from '../../components/session/PingItem.vue';
 import NpcSheetPopup from '../../components/session/NpcSheetPopup.vue';
+import NpcWoundsCounter from '../../components/session/NpcWoundsCounter.vue';
+import { npcWounds } from '../../components/session/npcWounds';
 import HeroProxyPopup from '../../components/session/HeroProxyPopup.vue';
 import CombatTracker from '../../components/session/CombatTracker.vue';
 import CombatBoard from '../../components/session/CombatBoard.vue';
