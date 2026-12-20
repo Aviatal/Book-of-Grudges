@@ -58,6 +58,9 @@
                     :is-loading-weapons="isLoadingWeapons"
                     @load-weapons="loadWeapons"
                     @roll-attack="rollAttack"
+                    :spell-book="spellBook"
+                    @load-spells="loadSpells"
+                    @roll-spell="rollSpell"
                 />
             </div>
             <div class="pm-thread pm-thread-empty" v-else>
@@ -74,7 +77,7 @@ import axios from 'axios';
 import FloatingPanel from './FloatingPanel.vue';
 import MessageThread from './MessageThread.vue';
 import RollPicker from './RollPicker.vue';
-import { useHeroSkills } from '../../../composables/useHeroSkills';
+import { useHeroSkills, type SpellRollOptions } from '../../../composables/useHeroSkills';
 import { playNotificationSound, playDiceSound } from '../../../utils/sound';
 import type { Message } from '../../../types/Message';
 import type { PrivateContact } from '../../../types/PrivateContact';
@@ -99,7 +102,8 @@ const newMessage = ref('');
 const isRollingSkill = ref(false);
 const isRollingDice = ref(false);
 
-const { skills, isLoadingSkills, orderedHeroCharacteristics, ensureLoaded: ensureSkillsLoaded, weapons, isLoadingWeapons, loadWeapons } = useHeroSkills();
+const { skills, isLoadingSkills, orderedHeroCharacteristics, ensureLoaded: ensureSkillsLoaded, weapons, isLoadingWeapons, loadWeapons, spellBook, loadSpells } = useHeroSkills();
+loadSpells();
 
 const readMarkers = ref<Record<number, string>>({});
 
@@ -273,6 +277,23 @@ const rollAttack = async (weaponId: number, conditionMet: boolean) => {
         addMessage(data.message);
     } catch (e) {
         toast.error(getApiErrorMessage(e, 'Nie udało się rzucić na atak'));
+    } finally {
+        isRollingDice.value = false;
+    }
+};
+
+const rollSpell = async (options: SpellRollOptions) => {
+    if (isRollingDice.value || selectedContactId.value === null) return;
+    isRollingDice.value = true;
+    playDiceSound();
+    try {
+        const { data } = await axios.post('/session/chat/private/roll-spell', {
+            ...options,
+            recipient_id: selectedContactId.value,
+        });
+        addMessage(data.message);
+    } catch (e) {
+        toast.error(getApiErrorMessage(e, 'Nie udało się rzucić zaklęcia'));
     } finally {
         isRollingDice.value = false;
     }

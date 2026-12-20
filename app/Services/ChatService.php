@@ -11,12 +11,14 @@ use App\Models\Characteristic;
 use App\Models\Hero;
 use App\Models\Message;
 use App\Models\Skill;
+use App\Models\Spell;
 use App\Models\User;
 use App\Models\Weapon;
 use App\Repositories\ChatRepository;
 use App\Repositories\FortunePointsSatisfactionRepository;
 use App\Support\HitLocation;
 use App\Support\SkillTestOutcome;
+use App\Support\SpellCasting;
 use App\Support\WeaponAttack;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,7 @@ class ChatService
         private readonly SkillTestStatisticsService $skillTestStatisticsService,
         private readonly HeroService $heroService,
         private readonly FortunePointsSatisfactionRepository $fortunePointsSatisfactionRepository,
+        private readonly SpellCasting $spellCasting,
     ) {}
 
     private function heroFor(User $user, int $campaignId): ?Hero
@@ -69,7 +72,7 @@ class ChatService
 
     public function getSkillsForHero(User $user, int $campaignId): array
     {
-        $hero = $this->heroFor($user, $campaignId)?->load(['skills', 'characteristic']);
+        $hero = $this->heroFor($user, $campaignId)?->load(['skills', 'characteristic', 'talents']);
 
         if (!$hero) {
             return ['characteristics' => [], 'skills' => []];
@@ -104,7 +107,7 @@ class ChatService
                     'is_purchased'         => (bool) $heroSkill,
                     'additional_name'      => $heroSkill?->pivot->additional_skill_name,
                     'hero_skill_id'        => $heroSkill?->pivot->id,
-                    'skill_bonus'          => SkillTestOutcome::skillBonus($heroSkill),
+                    'skill_bonus'          => SkillTestOutcome::skillBonus($heroSkill) + SkillTestOutcome::talentBonus($hero, $skill),
                 ]))
             ->values()
             ->toArray();
@@ -251,6 +254,105 @@ class ChatService
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
     }
 
+    /**
+     * Dane do zakładki „Zaklęcia”. `can_cast` = false chowa przycisk.
+     *
+     * @return array<string, mixed>
+     */
+    public function getSpellsForHero(User $user, int $campaignId): array
+    {
+        $hero = $this->casterFor($user, $campaignId);
+        $spells = $hero ? SpellCasting::castableSpells($hero) : collect();
+
+        if ($spells->isEmpty()) {
+            return ['can_cast' => false];
+        }
+
+        $channelling = $hero->skills->first(fn (Skill $skill): bool => $skill->name === SpellCasting::CHANNELLING_SKILL && $skill->pivot->hurdled);
+
+        return [
+            'can_cast' => true,
+            'magic' => SpellCasting::magic($hero),
+            'channelling' => ['skill_id' => $channelling->id, 'hero_skill_id' => $channelling->pivot->id],
+            'armor_penalty' => SpellCasting::armorPenalty($hero, false),
+            'shield_penalty' => SpellCasting::armorPenalty($hero, true) - SpellCasting::armorPenalty($hero, false),
+            'has_shield' => SpellCasting::hasShield($hero),
+            'has_dhar' => $hero->talents->contains('name', 'Czarnoksięstwo'),
+            'spells' => $spells->map(fn (Spell $spell): array => [
+                'id' => $spell->id,
+                'name' => $spell->name,
+                'type' => $spell->type,
+                'specialization' => $spell->specialization,
+                'casting_number' => (int) $spell->casting_number,
+                'casting_duration' => $spell->casting_duration,
+                'ingredient' => $spell->ingredient,
+                'ingredient_bonus' => SpellCasting::ingredientBonus($spell),
+            ])->all(),
+        ];
+    }
+
+    /** @param array{dice: int, channelled: bool, ingredient: bool, shield: bool, dhar: bool, wind: int} $options */
+    public function rollSpell(User $user, int $spellId, int $campaignId, array $options): Message
+    {
+        [$authorName, $text] = $this->buildSpellRoll($user, $spellId, $campaignId, $options);
+
+        $message = $this->chatRepository->saveMessage($user->id, $authorName, $text, $campaignId, 'spell_cast');
+        $this->tryBroadcast($message, $campaignId);
+
+        return $message;
+    }
+
+    /** @param array{dice: int, channelled: bool, ingredient: bool, shield: bool, dhar: bool, wind: int} $options */
+    public function rollPrivateSpell(User $user, int $spellId, int $recipientId, int $campaignId, bool $isGm, array $options): Message
+    {
+        $this->authorizePrivateRecipient($campaignId, $recipientId, $isGm);
+
+        [$authorName, $text] = $this->buildSpellRoll($user, $spellId, $campaignId, $options);
+
+        $message = $this->chatRepository->savePrivateMessage($user->id, $recipientId, $authorName, $text, $campaignId, 'spell_cast');
+        $this->tryBroadcastPrivate($message, $campaignId);
+
+        return $message;
+    }
+
+    private function casterFor(User $user, int $campaignId): ?Hero
+    {
+        return $this->heroFor($user, $campaignId)?->load(['characteristic', 'skills', 'talents', 'armors', 'weapons']);
+    }
+
+    /**
+     * @param array{dice: int, channelled: bool, ingredient: bool, shield: bool, dhar: bool, wind: int} $options
+     * @return array{0: string, 1: string} autor i treść wiadomości typu `spell_cast`
+     * @throws AuthorizationException gdy bohater nie może rzucić tego zaklęcia
+     */
+    private function buildSpellRoll(User $user, int $spellId, int $campaignId, array $options): array
+    {
+        $hero = $this->casterFor($user, $campaignId);
+
+        if (!$hero) {
+            throw new HeroNotFoundException("User {$user->id} has no hero assigned.");
+        }
+
+        $spell = SpellCasting::castableSpells($hero)->firstWhere('id', $spellId);
+
+        if (!$spell) {
+            throw new AuthorizationException('Twój bohater nie może rzucić tego zaklęcia.');
+        }
+
+        $payload = $this->spellCasting->cast(
+            $hero,
+            $spell,
+            $options['dice'],
+            $options['channelled'],
+            $options['ingredient'],
+            $options['shield'],
+            $options['dhar'],
+            $options['wind'],
+        );
+
+        return [$hero->name, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
+    }
+
     private function weaponName(Weapon $weapon): string
     {
         return trim((string) $weapon->pivot->additional_weapon_name) ?: $weapon->name;
@@ -298,7 +400,7 @@ class ChatService
         $charValue = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
 
         $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
-        $skillBonus = SkillTestOutcome::skillBonus($heroSkill);
+        $skillBonus = SkillTestOutcome::skillBonus($heroSkill) + SkillTestOutcome::talentBonus($hero, $skill);
         $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
 
         $base = $half ? intdiv($charValue, 2) : $charValue;
@@ -564,7 +666,7 @@ class ChatService
         $charValue = $char ? ($char->pivot->start_value + $char->pivot->advancement) : 0;
 
         $heroSkill = $this->purchasedSkill($hero, $skill, $heroSkillId);
-        $skillBonus = SkillTestOutcome::skillBonus($heroSkill);
+        $skillBonus = SkillTestOutcome::skillBonus($heroSkill) + SkillTestOutcome::talentBonus($hero, $skill);
         $skillName = $heroSkill?->pivot->additional_skill_name ?? $skill->name;
 
         $base = $half ? intdiv($charValue, 2) : $charValue;

@@ -127,6 +127,9 @@
                 :is-loading-weapons="isLoadingWeapons"
                 @load-weapons="loadWeapons"
                 @roll-attack="rollAttack"
+                :spell-book="spellBook"
+                @load-spells="loadSpells"
+                @roll-spell="rollSpell"
             >
                 <template v-if="heroId" #actions>
                     <SpendFatePoint :hero-id="heroId" compact />
@@ -589,7 +592,7 @@ import MessageThread from '../../components/session/MessageThread.vue';
 import RollPicker from '../../components/session/RollPicker.vue';
 import PrivateChatPanel from '../../components/session/PrivateChatPanel.vue';
 import SpendFatePoint from '../../components/SpendFatePoint.vue';
-import { useHeroSkills } from '../../../composables/useHeroSkills';
+import { useHeroSkills, type SpellRollOptions } from '../../../composables/useHeroSkills';
 import { isUnsavedId, useBoardLive } from '../../../composables/useBoardLive';
 import { eraseFromDrawing } from '../../../utils/eraser';
 import { splitStroke } from '../../../utils/stroke';
@@ -812,7 +815,8 @@ const isRolling = ref(false);
 const isRollingSkill = ref(false);
 const isRollingDice = ref(false);
 
-const { skills, isLoadingSkills, orderedHeroCharacteristics, ensureLoaded: ensureSkillsLoaded, weapons, isLoadingWeapons, loadWeapons } = useHeroSkills();
+const { skills, isLoadingSkills, orderedHeroCharacteristics, ensureLoaded: ensureSkillsLoaded, weapons, isLoadingWeapons, loadWeapons, spellBook, loadSpells } = useHeroSkills();
+loadSpells();
 
 const mapTokens  = computed(() => tokens.value.filter(t => t.on_map));
 const npcTokens  = computed(() => tokens.value.filter(t => !t.hero_id));
@@ -1912,6 +1916,20 @@ const rollAttack = async (weaponId: number, conditionMet: boolean) => {
         addMessage(data.message);
     } catch (e) {
         toast.error(getApiErrorMessage(e, 'Nie udało się rzucić na atak'));
+    } finally {
+        isRollingDice.value = false;
+    }
+};
+
+const rollSpell = async (options: SpellRollOptions) => {
+    if (isRollingDice.value) return;
+    isRollingDice.value = true;
+    playDiceSound();
+    try {
+        const { data } = await axios.post('/session/chat/roll-spell', options);
+        addMessage(data.message);
+    } catch (e) {
+        toast.error(getApiErrorMessage(e, 'Nie udało się rzucić zaklęcia'));
     } finally {
         isRollingDice.value = false;
     }

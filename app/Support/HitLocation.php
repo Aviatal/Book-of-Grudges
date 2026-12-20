@@ -31,9 +31,19 @@ class HitLocation
         $digits = str_pad((string) ($roll % 100), 2, '0', STR_PAD_LEFT);
         $reversed = (int) strrev($digits) ?: 100;
 
-        $location = collect(config('critical-hits.locations'))
-            ->first(fn (array $location): bool => $reversed >= $location['from'] && $reversed <= $location['to']);
+        return self::at($reversed);
+    }
 
-        return ['roll' => $reversed, 'label' => $location['label']];
+    /**
+     * Lokacja z osobnego rzutu k100 (magiczne pociski) — bez odwracania cyfr.
+     *
+     * @return array{roll: int, label: string}
+     */
+    public static function at(int $value): array
+    {
+        $location = collect(config('critical-hits.locations'))
+            ->first(fn (array $location): bool => $value >= $location['from'] && $value <= $location['to']);
+
+        return ['roll' => $value, 'label' => $location['label']];
     }
 }

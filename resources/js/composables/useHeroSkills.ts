@@ -23,6 +23,38 @@ export interface WeaponOption {
     crushing_condition: 'first_round' | 'two_handed' | null;
 }
 
+export interface SpellOption {
+    id: number;
+    name: string;
+    type: string;
+    specialization: string | null;
+    casting_number: number;
+    casting_duration: string;
+    ingredient: string;
+    ingredient_bonus: number;
+}
+
+export interface SpellBook {
+    can_cast: true;
+    magic: number;
+    channelling: { skill_id: number; hero_skill_id: number };
+    armor_penalty: number;
+    shield_penalty: number;
+    has_shield: boolean;
+    has_dhar: boolean;
+    spells: SpellOption[];
+}
+
+export interface SpellRollOptions {
+    spell_id: number;
+    dice: number;
+    channelled: boolean;
+    ingredient: boolean;
+    shield: boolean;
+    dhar: boolean;
+    wind: number;
+}
+
 // Backend zwraca tylko cechy podstawowe (drugorzędnych, jak Żywotność czy Szybkość, nie da się
 // testować), w kolejności takiej samej jak na karcie postaci (patrz HeroCharacteristicSection.vue).
 const CHARACTERISTIC_ORDER = ['WW', 'US', 'K', 'Odp', 'Zr', 'Int', 'SW', 'Ogd'];
@@ -33,6 +65,19 @@ export function useHeroSkills() {
     const isLoadingSkills = ref(false);
     const weapons = ref<WeaponOption[]>([]);
     const isLoadingWeapons = ref(false);
+
+    // null = bohater nie czaruje (albo jeszcze nie wiadomo) — wtedy nie ma przycisku „Zaklęcia”
+    const spellBook = ref<SpellBook | null>(null);
+
+    // Bez cache — Magia, zbroja i znane zaklęcia zmieniają się na karcie w trakcie sesji
+    const loadSpells = async () => {
+        try {
+            const { data } = await axios.get<SpellBook | { can_cast: false }>('/session/chat/spells');
+            spellBook.value = data.can_cast ? data : null;
+        } catch (e) {
+            console.error('Błąd pobierania zaklęć', e);
+        }
+    };
 
     const orderedHeroCharacteristics = computed(() => {
         return Object.entries(heroCharacteristics.value)
@@ -74,6 +119,8 @@ export function useHeroSkills() {
     };
 
     return {
+        spellBook,
+        loadSpells,
         weapons,
         isLoadingWeapons,
         loadWeapons,

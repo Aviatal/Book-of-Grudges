@@ -61,6 +61,51 @@ export const parseAttackRoll = (text: string): AttackRollPayload | null => {
     }
 };
 
+export interface SpellWillTest {
+    roll: number;
+    willpower: number;
+    passed: boolean;
+}
+
+export interface SpellCastPayload {
+    spell: string;
+    casting_number: number;
+    // Kości z `counted: false` nie wliczają się do mocy, ale liczą się do manifestacji
+    dice: { value: number; counted: boolean; note: string | null }[];
+    modifiers: { label: string; value: number }[];
+    total: number;
+    success: boolean;
+    // Same jedynki: test Siły Woli, nieudany = 1 Punkt Obłędu
+    misfire: SpellWillTest | null;
+    manifestations: {
+        label: string;
+        roll: number;
+        name: string;
+        effect: string;
+        side_effect: { roll: number; name: string } | null;
+    }[];
+    damage: {
+        strength: number;
+        note: string | null;
+        hits: {
+            rolls: number[];
+            fury: SpellWillTest | null;
+            bonus: number;
+            total: number;
+            location: { roll: number; label: string };
+        }[];
+    } | null;
+}
+
+export const parseSpellCast = (text: string): SpellCastPayload | null => {
+    try {
+        return JSON.parse(text) as SpellCastPayload;
+    } catch (e) {
+        console.error('Failed to parse spell cast message', e);
+        return null;
+    }
+};
+
 export const parseRoll = (text: string) => {
     const match = text.match(/Zr \((\d+)\) \+ k10 \[(\d+)\] = (\d+)/);
     return match
