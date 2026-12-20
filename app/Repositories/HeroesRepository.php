@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Models\Characteristic;
 use App\Models\Hero;
+use App\Support\SpellCasting;
 use Auth;
 use DB;
 use Illuminate\Support\Collection;
@@ -16,14 +17,19 @@ class HeroesRepository
             abort(404);
         }
 
-        return Hero::with([
+        $hero = Hero::with([
             'previousProfession', 'currentProfession', 'description',
             'characteristic', 'coldWeapons.traits', 'rangedWeapons.traits', 'armors.locations',
-            'skills', 'talents', 'inventory', 'spells'
+            'skills', 'talents', 'inventory',
         ])
             ->where('user_id', $userId)
             ->where('campaign_id', $campaignId)
             ->first();
+
+        // Nie relacja `spells`: ona nie widzi zdolności zapisanej ogólnie z dopiskiem
+        $hero?->setRelation('spells', SpellCasting::knownSpells($hero));
+
+        return $hero;
     }
     public function getHeroes(int $campaignId, array $select = ['*'], bool $onlyActive = true): Collection
     {
