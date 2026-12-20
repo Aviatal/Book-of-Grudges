@@ -6,8 +6,10 @@ use App\Models\Armor;
 use App\Models\Hero;
 use App\Models\Skill;
 use App\Models\Spell;
+use App\Models\Talent;
 use Closure;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Zasady rzucania zaklęć: kto może, z jakimi modyfikatorami i co wynika z kości.
@@ -61,15 +63,31 @@ class SpellCasting
             return collect();
         }
 
-        return Spell::query()
-            ->whereIn('talent_id', $hero->talents->pluck('id'))
-            ->orderBy('casting_number')
-            ->orderBy('name')
-            ->get()
+        return self::knownSpells($hero)
             // Gusła zwalniają z języka tajemnego tylko przy zaklęciach guseł
             ->filter(fn (Spell $spell): bool => $speaksArcane || self::isHedgeSpell($spell))
             ->filter(fn (Spell $spell): bool => $spell->type !== 'CZARNOKSIĘSKA' || self::hasTalent($hero, 'Czarnoksięstwo'))
             ->values();
+    }
+
+    /**
+     * Zaklęcia ze zdolności bohatera, bez sprawdzania, czy może je teraz rzucić.
+     *
+     * @return Collection<int, Spell>
+     */
+    public static function knownSpells(Hero $hero): Collection
+    {
+        $names = self::talentKeys($hero);
+
+        $talentIds = Talent::query()->where('name', 'like', 'Magia%')->get()
+            ->filter(fn (Talent $talent): bool => $names->contains(self::talentKey($talent->name)))
+            ->pluck('id');
+
+        return Spell::query()
+            ->whereIn('talent_id', $talentIds)
+            ->orderBy('casting_number')
+            ->orderBy('name')
+            ->get();
     }
 
     public static function hasShield(Hero $hero): bool
@@ -293,11 +311,32 @@ class SpellCasting
             'KAPŁAŃSKA' => true,
             'PROSTA' => $spell->specialization === 'Kapłańska',
             // Magię powszechną znają jedni i drudzy — decyduje to, kim jest rzucający
-            'POWSZECHNA' => $hero->talents->contains(
-                fn ($talent): bool => str_starts_with($talent->name, 'Magia kapłańska') || $talent->name === 'Magia prosta (kapłańska)',
+            'POWSZECHNA' => self::talentKeys($hero)->contains(
+                fn (string $key): bool => str_starts_with($key, 'magia kaplanska') || $key === 'magia prosta (kaplanska)',
             ),
             default => false,
         };
+    }
+
+    /**
+     * Zdolność bywa zapisana pełną nazwą („Magia prosta (tajemna)”) albo ogólną z dopiskiem
+     * („Magia prosta” + „tajemna” — tak przydzielają ją profesje i karta postaci).
+     *
+     * @return Collection<int, string>
+     */
+    private static function talentKeys(Hero $hero): Collection
+    {
+        return $hero->talents->map(function (Talent $talent): string {
+            $specialization = trim((string) $talent->pivot->additional_talent_name);
+
+            return self::talentKey($specialization === '' ? $talent->name : "{$talent->name} ({$specialization})");
+        });
+    }
+
+    /** Dopisek to wolny tekst: bez wielkości liter, polskich znaków i słów „tradycja”/„dziedzina”. */
+    private static function talentKey(string $name): string
+    {
+        return Str::of($name)->ascii()->lower()->replaceMatches('/\b(tradycja|dziedzina)\b/', '')->squish()->replace('( ', '(')->value();
     }
 
     private static function isHedgeSpell(Spell $spell): bool

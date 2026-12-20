@@ -62,6 +62,23 @@ class ChatSpellCastTest extends TestCase
         $this->assertFalse($canCast());
     }
 
+    public function test_generic_talent_with_specialization_grants_the_matching_spells(): void
+    {
+        $this->spell('Magiczne żądło', 'PROSTA', 'Tajemna', 6, 'Magia prosta (tajemna)');
+        $this->spell('Ognista kula', 'TAJEMNA', 'Tradycja Ognia', 12, 'Magia tajemna (tradycja ognia)');
+        $this->spell('Podmuch', 'PROSTA', 'Gusła', 4, 'Magia prosta (gusła)');
+        $this->skill('Splatanie magii');
+        $this->skill('Język tajemny');
+        foreach (['Magia prosta' => ' Tajemna', 'Magia tajemna' => 'ognia'] as $name => $specialization) {
+            Talent::insert(['name' => $name, 'description' => 'x']);
+            $this->hero->talents()->attach(Talent::where('name', $name)->value('id'), ['additional_talent_name' => $specialization]);
+        }
+
+        $spells = app(ChatService::class)->getSpellsForHero($this->user, $this->campaign->id)['spells'];
+
+        $this->assertSame(['Magiczne żądło', 'Ognista kula'], array_column($spells, 'name'));
+    }
+
     public function test_hedge_talent_replaces_the_language_only_for_hedge_spells_and_adds_a_curse_die(): void
     {
         $hedge = $this->spell('Podmuch', 'PROSTA', 'Gusła', 4);
