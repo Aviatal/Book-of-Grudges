@@ -159,6 +159,7 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
         });
         Route::group(['prefix' => 'chat'], function () {
             Route::get('/', [ChatController::class, 'getMessages'])->name('messages.get-messages');
+            Route::get('/avatars', [ChatController::class, 'getAvatars'])->name('messages.avatars');
             Route::post('/send', [ChatController::class, 'sendMessage'])->name('messages.send-message');
             Route::post('/roll-initiative', [ChatController::class, 'rollInitiative'])->name('messages.roll-initiative');
             Route::get('/skills', [ChatController::class, 'getSkillsForRoll'])->name('messages.skills');

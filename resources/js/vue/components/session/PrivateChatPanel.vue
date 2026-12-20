@@ -32,7 +32,7 @@
             </div>
 
             <div class="pm-thread" v-if="selectedConversation">
-                <MessageThread :messages="selectedConversation.messages" />
+                <MessageThread :messages="selectedConversation.messages" :user-id="userId" />
 
                 <div class="chat-input-area">
                     <input

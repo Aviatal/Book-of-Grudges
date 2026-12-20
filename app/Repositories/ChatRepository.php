@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Models\CampaignMember;
 use App\Models\Hero;
 use App\Models\Message;
+use App\Models\Token;
 use Illuminate\Database\Eloquent\Collection;
 
 class ChatRepository
@@ -16,6 +17,25 @@ class ChatRepository
             ->whereNull('recipient_id')
             ->where('created_at', '>=', now()->subHours($hours))
             ->get();
+    }
+
+    /**
+     * Zdjęcia z tokenów bohaterów. Gracze bez bohatera, tokenu albo obrazka nie mają wpisu —
+     * front pokazuje wtedy inicjał.
+     *
+     * @return array<int, string> user_id => adres obrazka
+     */
+    public function getAvatars(int $campaignId): array
+    {
+        return Token::query()
+            ->join('heroes', 'heroes.id', '=', 'tokens.hero_id')
+            ->where('tokens.campaign_id', $campaignId)
+            ->whereNotNull('tokens.image')
+            // Przy kilku bohaterach wygrywa najstarszy (ostatni w kolejności nadpisuje wcześniejsze)
+            ->orderByDesc('heroes.id')
+            ->get(['tokens.*', 'heroes.user_id'])
+            ->mapWithKeys(fn (Token $token): array => [$token->user_id => $token->image_url])
+            ->all();
     }
 
     public function saveMessage(int $userId, string $authorName, string $text, int $campaignId, string $type = 'chat'): Message
