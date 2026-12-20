@@ -42,6 +42,7 @@ export interface Token {
     hero_id: number | null,
     on_map: boolean,
     sheet: NpcSheet | null,
+    current_wounds?: number | null,  // tylko NPC; brak = pełna Żywotność
     hero: Hero,
     created_at: string,
     updated_at: string

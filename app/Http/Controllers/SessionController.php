@@ -143,6 +143,23 @@ class SessionController extends Controller
         return response()->json(['id' => $token->id, 'scale' => $scale]);
     }
 
+    public function updateTokenWounds(Request $request, Token $token): \Illuminate\Http\JsonResponse
+    {
+        $this->abortUnlessGm();
+        // Żywotność bohaterów graczy żyje na karcie bohatera, nie na tokenie
+        abort_if($token->hero_id !== null, Response::HTTP_UNPROCESSABLE_ENTITY, 'To nie jest token NPC');
+        $request->validate(['current_wounds' => ['required', 'integer', 'min:0', 'max:999']]);
+
+        $max = $token->sheet['characteristics']['Żyw'] ?? null;
+        $wounds = $request->integer('current_wounds');
+        if ($max !== null) {
+            $wounds = min($wounds, (int) $max);
+        }
+        $token->update(['current_wounds' => $wounds]);
+
+        return response()->json(['id' => $token->id, 'current_wounds' => $wounds]);
+    }
+
     public function duplicateToken(Token $token, TokenService $tokenService): \Illuminate\Http\JsonResponse
     {
         $this->abortUnlessGm();

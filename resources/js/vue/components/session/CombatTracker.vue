@@ -94,6 +94,7 @@
                             <template v-if="p.roll !== null">Zr{{ p.zr }}&nbsp;+&nbsp;[{{ p.roll }}]</template>
                             <template v-else>ustawiona ręcznie</template>
                         </span>
+                        <NpcWoundsCounter v-if="p.is_npc && canDraw" :token="tokenById(p.token_id)" />
                     </div>
 
                     <!-- Inicjatywa lub akcja rzutu -->
@@ -214,6 +215,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 import FloatingPanel from './FloatingPanel.vue';
+import NpcWoundsCounter from './NpcWoundsCounter.vue';
 import type { Token } from '@/types/Token';
 
 // Combat tracker: prawy górny róg
@@ -242,7 +244,7 @@ interface CombatState {
 // ── Props + Emits ─────────────────────────────────────────────────────────────
 
 const props = defineProps<{
-    mapTokens:            Pick<Token, 'id' | 'name'>[];
+    mapTokens:            Token[];
     heroId:               number;
     boardOpen:            boolean;
     // Blade przekazuje PHP true jako "1" — akceptujemy number i boolean
@@ -267,6 +269,8 @@ const editValue    = ref<number | string>('');
 const vFocus = { mounted: (el: HTMLInputElement) => { el.focus(); el.select(); } };
 
 // ── Computed ─────────────────────────────────────────────────────────────────
+
+const tokenById = (id: number): Token | undefined => props.mapTokens.find(t => t.id === id);
 
 /** Blade może przekazać "1" zamiast true — normalizujemy do boolean */
 const canDraw = computed(() => Boolean(props.hasDrawingPermission));

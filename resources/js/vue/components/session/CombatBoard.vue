@@ -54,6 +54,9 @@
                     <div v-if="allRolled && isActive(p.token_id)" class="cb-active-ring" />
                 </div>
                 <div class="cb-token-name">{{ p.name }}</div>
+                <div v-if="canDraw && woundsOf(p.token_id)" class="cb-wounds">
+                    ❤ {{ woundsOf(p.token_id)!.current }}/{{ woundsOf(p.token_id)!.max }}
+                </div>
             </div>
 
             <div v-if="!combatState" class="cb-empty">
@@ -83,6 +86,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 import { Token } from '@/types/Token';
 import NpcSheetPopup from './NpcSheetPopup.vue';
+import { npcWounds } from './npcWounds';
 import HeroProxyPopup from './HeroProxyPopup.vue';
 import { createThrottle } from '../../../utils/throttle';
 
@@ -124,6 +128,7 @@ const draggingId        = ref<number | null>(null);
 const dragOffset        = ref({ x: 0, y: 0 });
 const saveTimer         = ref<ReturnType<typeof setTimeout> | null>(null);
 const selectedNpcToken  = ref<Token | null>(null);
+const woundsOf = (tokenId: number) => npcWounds(props.tokens.find(t => t.id === tokenId));
 const selectedHeroToken = ref<Token | null>(null);
 // Czy podczas mousedown token był przesuwany (odróżnia drag od click)
 let wasDragged = false;
@@ -528,6 +533,7 @@ onUnmounted(() => {
     pointer-events: none;
 }
 .token-active .cb-token-name { color: #fae484; }
+.cb-wounds { font-size: 0.7rem; font-weight: bold; color: #e4d8b4; text-shadow: 0 0 4px #000; }
 .token-npc .cb-token-name    { color: #c47a5a; }
 .token-active.token-npc .cb-token-name { color: #f0a070; }
 </style>
