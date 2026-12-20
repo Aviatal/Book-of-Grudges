@@ -481,7 +481,7 @@ class CombatController extends Controller
             'id'             => $skill->id,
             'hero_skill_id'  => $skill->pivot->id,
             'skill_bonus'    => $skill->pivot->hurdled ? SkillTestOutcome::skillBonus($skill) : 0,
-            'name'           => $skill->pivot->additional_skill_name ?? $skill->name,
+            'name'           => $skill->nameWithSpecialization($skill->pivot->additional_skill_name),
             'characteristic' => $skill->characteristic,
             'value'          => $characteristics[$skill->characteristic] ?? null,
             'hurdled'        => (bool) $skill->pivot->hurdled,

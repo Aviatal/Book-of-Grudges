@@ -128,7 +128,7 @@
                     class="skill-item skill-item-purchased"
                     @click="rollSkill(skill)"
                 >
-                    <span class="skill-item-name">{{ skill.additional_name ?? skill.name }}</span>
+                    <span class="skill-item-name">{{ skillLabel(skill) }}</span>
                     <span class="skill-item-char">{{ skill.characteristic }} {{ skill.characteristic_value }}<template v-if="skill.skill_bonus"> +{{ skill.skill_bonus }}</template></span>
                 </button>
                 <div v-if="filteredSkills.some(s => !s.is_purchased)" class="skill-group-label">Pozostałe</div>
@@ -203,10 +203,15 @@ const CONDITIONS = {
 
 const MODIFIERS = [-40, -30, -20, -10, 0, 10, 20, 30, 40];
 
+const skillLabel = (skill: SkillOption): string => {
+    const specialization = skill.additional_name?.trim();
+    return specialization ? `${skill.name} (${specialization})` : skill.name;
+};
+
 const filteredSkills = computed(() => {
     const q = skillSearch.value.trim().toLowerCase();
     return props.skills.filter(s =>
-        !q || s.name.toLowerCase().includes(q) || (s.additional_name ?? '').toLowerCase().includes(q)
+        !q || skillLabel(s).toLowerCase().includes(q) || (s.additional_name ?? '').toLowerCase().includes(q)
     );
 });
 
