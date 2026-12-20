@@ -5,7 +5,7 @@
             <span class="spell-type">ZAKLĘCIE</span>
             <span class="spell-time">{{ formatDate(message.created_at) }}</span>
         </div>
-        <div class="spell-author">{{ message.author_name }} — <strong>{{ cast.spell }}</strong></div>
+        <div class="spell-name"><strong>{{ cast.spell }}</strong></div>
 
         <div class="spell-dice">
             <span
@@ -81,7 +81,7 @@ const cast = computed(() => parseSpellCast(props.message.text));
 .spell-header { display: flex; align-items: center; gap: 5px; }
 .spell-type { flex: 1; font-size: 0.6rem; font-weight: 800; letter-spacing: 2px; color: #9d91f0; }
 .spell-time { font-size: 0.65rem; color: #555; }
-.spell-author { color: #aaa; margin: 3px 0 6px; font-style: italic; }
+.spell-name { color: #aaa; margin: 3px 0 6px; font-style: italic; }
 
 .spell-dice { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 

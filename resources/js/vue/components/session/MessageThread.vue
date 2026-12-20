@@ -1,146 +1,165 @@
 <template>
     <div class="chat-messages" ref="containerEl">
-        <template v-for="msg in messages" :key="msg.id">
-            <div v-if="msg.type === 'roll'" class="message-roll-card">
-                <div class="roll-card-header">
-                    <span class="roll-card-icon">🎲</span>
-                    <span class="roll-card-type">INICJATYWA</span>
-                    <span class="roll-card-time">{{ formatDate(msg.created_at) }}</span>
-                </div>
-                <div class="roll-card-author">{{ msg.author_name }}</div>
-                <div class="roll-card-breakdown">
-                    <div class="roll-die">
-                        <span class="roll-die-value">{{ parseRoll(msg.text).zr }}</span>
-                        <span class="roll-die-label">Zręczność</span>
-                    </div>
-                    <span class="roll-op">+</span>
-                    <div class="roll-die roll-die-d10">
-                        <span class="roll-die-value">{{ parseRoll(msg.text).dice }}</span>
-                        <span class="roll-die-label">k10</span>
-                    </div>
-                    <span class="roll-op">=</span>
-                    <div class="roll-die roll-die-total">
-                        <span class="roll-die-value">{{ parseRoll(msg.text).total }}</span>
-                        <span class="roll-die-label">Wynik</span>
-                    </div>
-                </div>
-            </div>
-            <div
-                v-else-if="msg.type === 'skill_test'"
-                class="message-skill-card"
-                :class="[parseSkillTest(msg.text)?.passed ? 'skill-passed' : 'skill-failed', { 'skill-fumble': parseSkillTest(msg.text)?.fumble }]"
-            >
-                <div class="skill-card-header">
-                    <span class="skill-card-icon">🎯</span>
-                    <span class="skill-card-type">TEST UMIEJĘTNOŚCI</span>
-                    <span v-if="parseSkillTest(msg.text)?.fortune_reroll" class="skill-card-luck-badge">🍀 PUNKT SZCZĘŚCIA</span>
-                    <span v-if="parseSkillTest(msg.text)?.fumble" class="skill-card-fumble">💀 PECH</span>
-                    <span class="skill-card-time">{{ formatDate(msg.created_at) }}</span>
-                </div>
-                <div class="skill-card-author">{{ msg.author_name }}</div>
-                <div class="skill-card-name">
-                    {{ parseSkillTest(msg.text)?.skill }}
-                    <span class="skill-card-char">({{ parseSkillTest(msg.text)?.characteristic }})</span>
-                </div>
-                <div class="skill-card-effective" v-if="parseSkillTest(msg.text)?.half || parseSkillTest(msg.text)?.modifier !== 0 || parseSkillTest(msg.text)?.skill_bonus">
-                    <span class="eff-base">{{ parseSkillTest(msg.text)?.characteristic_value }}</span>
-                    <span class="eff-op" v-if="parseSkillTest(msg.text)?.half">÷2</span>
-                    <span class="eff-op" v-if="parseSkillTest(msg.text)?.skill_bonus">+{{ parseSkillTest(msg.text)?.skill_bonus }}</span>
-                    <span class="eff-op" v-if="parseSkillTest(msg.text)?.modifier !== 0">
-                        {{ parseSkillTest(msg.text)?.modifier > 0 ? '+' + parseSkillTest(msg.text)?.modifier : parseSkillTest(msg.text)?.modifier }}
+        <div
+            v-for="(msg, index) in messages"
+            :key="msg.id"
+            class="chat-row"
+            :class="{ 'chat-row-own': msg.user_id === userId, 'chat-row-first': startsGroup(index) }"
+        >
+            <div class="chat-avatar-slot">
+                <template v-if="startsGroup(index)">
+                    <img
+                        v-if="avatarFor(msg)"
+                        :src="avatarFor(msg)"
+                        :alt="msg.author_name"
+                        class="chat-avatar"
+                        @error="brokenAvatars.add(msg.user_id)"
+                    />
+                    <span v-else class="chat-avatar chat-avatar-initial" :style="{ background: avatarColor(msg.author_name) }">
+                        {{ msg.author_name.charAt(0).toUpperCase() }}
                     </span>
-                    <span class="eff-sep">=</span>
-                    <span class="eff-result">{{ parseSkillTest(msg.text)?.effective_value }}</span>
+                </template>
+            </div>
+            <div class="chat-body">
+                <div v-if="startsGroup(index)" class="chat-author">{{ msg.author_name }}</div>
+                <div v-if="msg.type === 'roll'" class="message-roll-card">
+                    <div class="roll-card-header">
+                        <span class="roll-card-icon">🎲</span>
+                        <span class="roll-card-type">INICJATYWA</span>
+                        <span class="roll-card-time">{{ formatDate(msg.created_at) }}</span>
+                    </div>
+                    <div class="roll-card-breakdown">
+                        <div class="roll-die">
+                            <span class="roll-die-value">{{ parseRoll(msg.text).zr }}</span>
+                            <span class="roll-die-label">Zręczność</span>
+                        </div>
+                        <span class="roll-op">+</span>
+                        <div class="roll-die roll-die-d10">
+                            <span class="roll-die-value">{{ parseRoll(msg.text).dice }}</span>
+                            <span class="roll-die-label">k10</span>
+                        </div>
+                        <span class="roll-op">=</span>
+                        <div class="roll-die roll-die-total">
+                            <span class="roll-die-value">{{ parseRoll(msg.text).total }}</span>
+                            <span class="roll-die-label">Wynik</span>
+                        </div>
+                    </div>
                 </div>
-                <div class="skill-card-breakdown">
-                    <div class="skill-stat">
-                        <span class="skill-stat-value">{{ parseSkillTest(msg.text)?.effective_value ?? parseSkillTest(msg.text)?.characteristic_value }}</span>
-                        <span class="skill-stat-label">Próg</span>
+                <div
+                    v-else-if="msg.type === 'skill_test'"
+                    class="message-skill-card"
+                    :class="[parseSkillTest(msg.text)?.passed ? 'skill-passed' : 'skill-failed', { 'skill-fumble': parseSkillTest(msg.text)?.fumble }]"
+                >
+                    <div class="skill-card-header">
+                        <span class="skill-card-icon">🎯</span>
+                        <span class="skill-card-type">TEST UMIEJĘTNOŚCI</span>
+                        <span v-if="parseSkillTest(msg.text)?.fortune_reroll" class="skill-card-luck-badge">🍀 PUNKT SZCZĘŚCIA</span>
+                        <span v-if="parseSkillTest(msg.text)?.fumble" class="skill-card-fumble">💀 PECH</span>
+                        <span class="skill-card-time">{{ formatDate(msg.created_at) }}</span>
                     </div>
-                    <span class="skill-vs">vs</span>
-                    <div class="skill-stat">
-                        <span class="skill-stat-value">{{ parseSkillTest(msg.text)?.roll }}</span>
-                        <span class="skill-stat-label">k100</span>
+                    <div class="skill-card-name">
+                        {{ parseSkillTest(msg.text)?.skill }}
+                        <span class="skill-card-char">({{ parseSkillTest(msg.text)?.characteristic }})</span>
                     </div>
-                    <div class="skill-verdict" :class="parseSkillTest(msg.text)?.passed ? 'skill-verdict-pass' : 'skill-verdict-fail'">
-                        {{ parseSkillTest(msg.text)?.passed ? '✓ ZDANY' : '✗ NIEZDANY' }}
-                        <span v-if="(parseSkillTest(msg.text)?.levels ?? 0) >= 1" class="skill-verdict-levels">
-                            ({{ parseSkillTest(msg.text)?.passed ? '+' : '-' }}{{ parseSkillTest(msg.text)?.levels }} {{ pluralizeLevels(parseSkillTest(msg.text)?.levels ?? 0) }})
+                    <div class="skill-card-effective" v-if="parseSkillTest(msg.text)?.half || parseSkillTest(msg.text)?.modifier !== 0 || parseSkillTest(msg.text)?.skill_bonus">
+                        <span class="eff-base">{{ parseSkillTest(msg.text)?.characteristic_value }}</span>
+                        <span class="eff-op" v-if="parseSkillTest(msg.text)?.half">÷2</span>
+                        <span class="eff-op" v-if="parseSkillTest(msg.text)?.skill_bonus">+{{ parseSkillTest(msg.text)?.skill_bonus }}</span>
+                        <span class="eff-op" v-if="parseSkillTest(msg.text)?.modifier !== 0">
+                            {{ parseSkillTest(msg.text)?.modifier > 0 ? '+' + parseSkillTest(msg.text)?.modifier : parseSkillTest(msg.text)?.modifier }}
                         </span>
+                        <span class="eff-sep">=</span>
+                        <span class="eff-result">{{ parseSkillTest(msg.text)?.effective_value }}</span>
+                    </div>
+                    <div class="skill-card-breakdown">
+                        <div class="skill-stat">
+                            <span class="skill-stat-value">{{ parseSkillTest(msg.text)?.effective_value ?? parseSkillTest(msg.text)?.characteristic_value }}</span>
+                            <span class="skill-stat-label">Próg</span>
+                        </div>
+                        <span class="skill-vs">vs</span>
+                        <div class="skill-stat">
+                            <span class="skill-stat-value">{{ parseSkillTest(msg.text)?.roll }}</span>
+                            <span class="skill-stat-label">k100</span>
+                        </div>
+                        <div class="skill-verdict" :class="parseSkillTest(msg.text)?.passed ? 'skill-verdict-pass' : 'skill-verdict-fail'">
+                            {{ parseSkillTest(msg.text)?.passed ? '✓ ZDANY' : '✗ NIEZDANY' }}
+                            <span v-if="(parseSkillTest(msg.text)?.levels ?? 0) >= 1" class="skill-verdict-levels">
+                                ({{ parseSkillTest(msg.text)?.passed ? '+' : '-' }}{{ parseSkillTest(msg.text)?.levels }} {{ pluralizeLevels(parseSkillTest(msg.text)?.levels ?? 0) }})
+                            </span>
+                        </div>
+                    </div>
+                    <div v-if="parseSkillTest(msg.text)?.hit_location" class="skill-card-hit">
+                        🎯 Trafienie: <strong>{{ parseSkillTest(msg.text)?.hit_location?.label }}</strong>
+                        ({{ formatD100(parseSkillTest(msg.text)?.hit_location?.roll ?? 0) }})
+                    </div>
+                    <div v-if="canSpendLuckOn(msg)" class="skill-card-luck">
+                        <button
+                            class="skill-card-luck-btn"
+                            :disabled="(fortunePoints ?? 0) <= 0 || luckBusy"
+                            :title="(fortunePoints ?? 0) <= 0 ? 'Nie masz już punktów szczęścia' : 'Wydaj punkt szczęścia i powtórz ten rzut'"
+                            @click="emit('spend-luck', msg.id)"
+                        >🍀 Wydaj punkt szczęścia i rzuć ponownie</button>
                     </div>
                 </div>
-                <div v-if="parseSkillTest(msg.text)?.hit_location" class="skill-card-hit">
-                    🎯 Trafienie: <strong>{{ parseSkillTest(msg.text)?.hit_location?.label }}</strong>
-                    ({{ formatD100(parseSkillTest(msg.text)?.hit_location?.roll ?? 0) }})
-                </div>
-                <div v-if="canSpendLuckOn(msg)" class="skill-card-luck">
-                    <button
-                        class="skill-card-luck-btn"
-                        :disabled="(fortunePoints ?? 0) <= 0 || luckBusy"
-                        :title="(fortunePoints ?? 0) <= 0 ? 'Nie masz już punktów szczęścia' : 'Wydaj punkt szczęścia i powtórz ten rzut'"
-                        @click="emit('spend-luck', msg.id)"
-                    >🍀 Wydaj punkt szczęścia i rzuć ponownie</button>
-                </div>
-            </div>
-            <div v-else-if="msg.type === 'attack'" class="message-roll-card">
-                <div class="roll-card-header">
-                    <span class="roll-card-icon">{{ parseAttackRoll(msg.text)?.is_ranged ? '🏹' : '⚔️' }}</span>
-                    <span class="roll-card-type">ATAK</span>
-                    <span class="roll-card-time">{{ formatDate(msg.created_at) }}</span>
-                </div>
-                <div class="roll-card-author">{{ msg.author_name }} — {{ parseAttackRoll(msg.text)?.weapon }}</div>
-                <div class="roll-card-breakdown">
-                    <div
-                        v-for="(die, i) in attackDice(msg.text)"
-                        :key="i"
-                        class="roll-die roll-die-d10"
-                        :class="{ 'roll-die-dropped': die.dropped }"
-                    >
-                        <span class="roll-die-value">{{ die.value }}</span>
-                        <span class="roll-die-label">k10</span>
+                <div v-else-if="msg.type === 'attack'" class="message-roll-card">
+                    <div class="roll-card-header">
+                        <span class="roll-card-icon">{{ parseAttackRoll(msg.text)?.is_ranged ? '🏹' : '⚔️' }}</span>
+                        <span class="roll-card-type">ATAK</span>
+                        <span class="roll-card-time">{{ formatDate(msg.created_at) }}</span>
                     </div>
-                    <span class="roll-op">{{ (parseAttackRoll(msg.text)?.bonus ?? 0) < 0 ? '−' : '+' }}</span>
-                    <div class="roll-die">
-                        <span class="roll-die-value">{{ Math.abs(parseAttackRoll(msg.text)?.bonus ?? 0) }}</span>
-                        <span class="roll-die-label">Broń</span>
-                    </div>
-                    <span class="roll-op">=</span>
-                    <div class="roll-die roll-die-total">
-                        <span class="roll-die-value">{{ parseAttackRoll(msg.text)?.total }}</span>
-                        <span class="roll-die-label">Wynik</span>
+                    <div class="roll-card-weapon">{{ parseAttackRoll(msg.text)?.weapon }}</div>
+                    <div class="roll-card-breakdown">
+                        <div
+                            v-for="(die, i) in attackDice(msg.text)"
+                            :key="i"
+                            class="roll-die roll-die-d10"
+                            :class="{ 'roll-die-dropped': die.dropped }"
+                        >
+                            <span class="roll-die-value">{{ die.value }}</span>
+                            <span class="roll-die-label">k10</span>
+                        </div>
+                        <span class="roll-op">{{ (parseAttackRoll(msg.text)?.bonus ?? 0) < 0 ? '−' : '+' }}</span>
+                        <div class="roll-die">
+                            <span class="roll-die-value">{{ Math.abs(parseAttackRoll(msg.text)?.bonus ?? 0) }}</span>
+                            <span class="roll-die-label">Broń</span>
+                        </div>
+                        <span class="roll-op">=</span>
+                        <div class="roll-die roll-die-total">
+                            <span class="roll-die-value">{{ parseAttackRoll(msg.text)?.total }}</span>
+                            <span class="roll-die-label">Wynik</span>
+                        </div>
                     </div>
                 </div>
-            </div>
-            <SpellCastCard v-else-if="msg.type === 'spell_cast'" :message="msg" />
-            <div v-else-if="msg.type === 'dice_roll'" class="message-dice-card">
-                <div class="dice-card-header">
-                    <span class="dice-card-icon">🎲</span>
-                    <span class="dice-card-notation">{{ parseDiceRoll(msg.text)?.notation }}</span>
-                    <span class="dice-card-time">{{ formatDate(msg.created_at) }}</span>
+                <SpellCastCard v-else-if="msg.type === 'spell_cast'" :message="msg" />
+                <div v-else-if="msg.type === 'dice_roll'" class="message-dice-card">
+                    <div class="dice-card-header">
+                        <span class="dice-card-icon">🎲</span>
+                        <span class="dice-card-notation">{{ parseDiceRoll(msg.text)?.notation }}</span>
+                        <span class="dice-card-time">{{ formatDate(msg.created_at) }}</span>
+                    </div>
+                    <div class="dice-card-results">
+                        <span
+                            v-for="(r, i) in parseDiceRoll(msg.text)?.results ?? []"
+                            :key="i"
+                            class="dice-card-die"
+                        >{{ r }}</span>
+                    </div>
+                    <div v-if="(parseDiceRoll(msg.text)?.count ?? 0) > 1" class="dice-card-total">
+                        = {{ parseDiceRoll(msg.text)?.total }}
+                    </div>
                 </div>
-                <div class="dice-card-author">{{ msg.author_name }}</div>
-                <div class="dice-card-results">
-                    <span
-                        v-for="(r, i) in parseDiceRoll(msg.text)?.results ?? []"
-                        :key="i"
-                        class="dice-card-die"
-                    >{{ r }}</span>
-                </div>
-                <div v-if="(parseDiceRoll(msg.text)?.count ?? 0) > 1" class="dice-card-total">
-                    = {{ parseDiceRoll(msg.text)?.total }}
+                <div v-else class="message" :title="formatDate(msg.created_at)">
+                    <span class="msg-content">{{ msg.text }}</span>
+                    <span class="msg-time">{{ formatTime(msg.created_at) }}</span>
                 </div>
             </div>
-            <div v-else class="message">
-                <span class="msg-author">[{{ msg.author_name }}]</span>
-                <span class="msg-content">{{ msg.text }}</span>
-                <span class="msg-time">{{ formatDate(msg.created_at) }}</span>
-            </div>
-        </template>
+        </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, reactive, computed, watch, nextTick, onMounted } from 'vue';
+import axios from 'axios';
 import type { Message } from '../../../types/Message';
 import SpellCastCard from './SpellCastCard.vue';
 import { parseRoll, parseAttackRoll, parseSkillTest, parseDiceRoll, formatDate, pluralizeLevels } from '../../../utils/chatMessageParsers';
@@ -187,6 +206,44 @@ const canSpendLuckOn = (msg: Message): boolean => {
     return !!result && 'skill_id' in result && !result.fortune_reroll && (!result.passed || result.fumble);
 };
 
+// Kolejne wiadomości tej samej osoby sklejamy w jedną grupę (jedno zdjęcie i podpis);
+// po dłuższej przerwie zaczynamy nową.
+const GROUP_GAP_MS = 5 * 60 * 1000;
+
+const startsGroup = (index: number): boolean => {
+    const msg = props.messages[index];
+    const previous = props.messages[index - 1];
+    return !previous
+        || previous.user_id !== msg.user_id
+        || previous.author_name !== msg.author_name
+        || Date.parse(msg.created_at) - Date.parse(previous.created_at) > GROUP_GAP_MS;
+};
+
+// W dymku wystarczy godzina — pełna data jest w podpowiedzi
+const formatTime = (isoString: string): string =>
+    new Date(isoString).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+
+// Zdjęcia z tokenów bohaterów: user_id => adres. Brak wpisu (MG, gracz bez tokenu) = inicjał.
+const avatars = ref<Record<number, string>>({});
+const brokenAvatars = reactive(new Set<number>());
+
+const avatarFor = (msg: Message): string | undefined =>
+    brokenAvatars.has(msg.user_id) ? undefined : avatars.value[msg.user_id];
+
+const avatarColor = (name: string): string => {
+    const hue = [...name].reduce((sum, char) => sum + char.charCodeAt(0) * 31, 0) % 360;
+    return `hsl(${hue}, 40%, 32%)`;
+};
+
+onMounted(async () => {
+    try {
+        const { data } = await axios.get<Record<number, string>>('/session/chat/avatars');
+        avatars.value = data;
+    } catch {
+        // Zdjęcia to tylko ozdoba — bez nich czat działa dalej z inicjałami
+    }
+});
+
 const containerEl = ref<HTMLElement | null>(null);
 
 // Przewiń na dół przy każdym doklejeniu wiadomości — zarówno po wysłaniu własnej, jak i po
@@ -209,13 +266,79 @@ watch(() => props.messages.length, async () => {
     padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
 }
 
-.message { font-size: 0.95rem; line-height: 1.2; border-bottom: 1px solid #333; padding-bottom: 2px; }
-.msg-author { font-weight: bold; margin-right: 5px; }
-.msg-content { color: #ccc; word-break: break-word; display: block; }
-.msg-time { font-size: 0.7rem; color: #666; float: right; }
+/* ── Układ komunikatora: zdjęcie + kolumna wiadomości, własne po prawej ── */
+.chat-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.chat-row-first:not(:first-child) { margin-top: 9px; }
+
+.chat-row-own { flex-direction: row-reverse; }
+
+.chat-avatar-slot {
+    width: 32px;
+    flex-shrink: 0;
+}
+
+.chat-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid #5e4128;
+}
+
+.chat-avatar-initial {
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.chat-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.chat-row-own .chat-body { align-items: flex-end; }
+
+.chat-author {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #cbbf9a;
+    margin-bottom: 2px;
+}
+
+/* Karty rzutów zajmują całą szerokość kolumny, dymki tekstowe tylko tyle, ile potrzebują */
+.chat-body > :not(.chat-author):not(.message) { align-self: stretch; }
+
+.message {
+    max-width: 90%;
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 10px;
+    padding: 5px 9px;
+    font-size: 0.95rem;
+    line-height: 1.25;
+}
+
+.chat-row-own .message {
+    background: #2c1e0c;
+    border-color: #5e4128;
+}
+
+.msg-content { color: #ccc; word-break: break-word; }
+.msg-time { font-size: 0.65rem; color: #666; float: right; margin: 5px 0 0 8px; }
 
 /* Roll card */
 .message-roll-card {
@@ -250,7 +373,7 @@ watch(() => props.messages.length, async () => {
     color: #555;
 }
 
-.roll-card-author {
+.roll-card-weapon {
     font-size: 0.8rem;
     color: #aaa;
     margin-bottom: 8px;
@@ -368,8 +491,6 @@ watch(() => props.messages.length, async () => {
 }
 
 .skill-card-time { font-size: 0.65rem; color: #555; }
-
-.skill-card-author { font-size: 0.78rem; color: #888; font-style: italic; margin-bottom: 5px; }
 
 .skill-card-name {
     font-size: 0.9rem;
@@ -501,7 +622,7 @@ watch(() => props.messages.length, async () => {
     background: linear-gradient(135deg, #0f0f1a 0%, #141428 100%);
     border: 1px solid #2a2a5a;
     border-radius: 6px;
-    margin: 6px 8px;
+    margin: 4px 0;
     padding: 8px 10px;
 }
 
@@ -526,12 +647,6 @@ watch(() => props.messages.length, async () => {
 .dice-card-time {
     font-size: 0.65rem;
     color: #555;
-}
-
-.dice-card-author {
-    font-size: 0.72rem;
-    color: #888;
-    margin-bottom: 6px;
 }
 
 .dice-card-results {
