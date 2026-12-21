@@ -52,7 +52,7 @@ readonly class CreateCharacterService
     public function createHero(array $data, int $campaignId)
     {
         \DB::transaction(function () use ($data, $campaignId, &$hero) {
-            $hero = $this->createHeroRepository->createHero($data['personalDetails'], $data['profession'], $data['race'], $data['secondaryCharacteristics'], $data['money'], $campaignId);
+            $hero = $this->createHeroRepository->createHero($data['personalDetails'], $data['profession'], $data['race'], $data['secondaryCharacteristics'], $data['money'], $campaignId, $data['freeAdvance']);
             $this->createHeroRepository->attachDescription($hero, $data['personalDetails']);
             $this->createHeroRepository->attachCharacteristics($hero, $data['characteristics'], $data['secondaryCharacteristics'], $data['freeAdvance']);
             $this->createHeroRepository->attachSkills($hero, $data['skills']);

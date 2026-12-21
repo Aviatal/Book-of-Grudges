@@ -21,6 +21,7 @@
                 <hero-characteristic-section
                     :characteristic-data="hero.characteristic"
                     :hero-id="hero.id"
+                    :current-experience="hero.current_experience"
                     @add-characteristic="handleAddCharacteristic"
                 ></hero-characteristic-section>
             </collapsible-section>

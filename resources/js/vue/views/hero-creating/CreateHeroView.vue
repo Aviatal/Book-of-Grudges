@@ -1750,23 +1750,15 @@ const finishCreation = () => {
         return null
     }
 
+    // Same wartości początkowe — darmowe rozwinięcie (freeAdvance) dolicza backend.
     const finalCharacteristics = {}
     Object.entries(characteristics.value).forEach(([key, val]) => {
-        let total = val.base + (val.assignedValue || 0)
-        if (freeAdvance.value?.type === 'main' && freeAdvance.value?.key === key) {
-            total += freeAdvance.value.value
-        }
-        finalCharacteristics[key] = total
+        finalCharacteristics[key] = val.base + (val.assignedValue || 0)
     })
 
     const finalSecondary = {
         wounds: secondaryStats.value.wounds.val,
         fate: secondaryStats.value.fate.val,
-    }
-
-    if (freeAdvance.value?.type === 'secondary') {
-        if (freeAdvance.value.key === 'Żyw') finalSecondary.wounds += 1
-        if (freeAdvance.value.key === 'PP') finalSecondary.fate += 1
     }
 
     const allSkills = [
