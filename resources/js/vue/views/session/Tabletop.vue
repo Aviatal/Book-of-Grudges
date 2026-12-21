@@ -118,7 +118,7 @@
                 :is-loading-skills="isLoadingSkills"
                 :disabled="isRollingSkill || isRollingDice"
                 :can-test-skills="heroId > 0"
-                :armor-hero-id="heroId"
+                :damage-reduction-url="heroId > 0 ? `/session/heroes/${heroId}/damage-reduction` : undefined"
                 @ensure-skills-loaded="ensureSkillsLoaded"
                 @roll-characteristic="rollCharacteristic"
                 @roll-skill="rollSkill"
@@ -576,8 +576,10 @@
     <!-- Karta postaci NPC (GM) -->
     <NpcSheetPopup
         v-if="selectedNpcToken && hasDrawingPermission && !isMobile"
+        :key="selectedNpcToken.id"
         :token="selectedNpcToken"
         :can-roll="true"
+        @message="addMessage"
         @close="selectedNpcToken = null"
     />
 

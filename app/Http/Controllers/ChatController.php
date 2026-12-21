@@ -8,6 +8,7 @@ use App\Exceptions\NotEnoughFortunePointsException;
 use App\Repositories\ChatRepository;
 use App\Services\ChatService;
 use App\Support\CurrentCampaign;
+use App\Support\SpellCasting;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -151,7 +152,7 @@ class ChatController extends Controller
                 $request->user(),
                 $request->integer('spell_id'),
                 $this->currentCampaign()->id(),
-                $this->spellOptions($request),
+                SpellCasting::options($request->all()),
             );
             return response()->json(['message' => $message], Response::HTTP_CREATED);
         } catch (AuthorizationException $exception) {
@@ -173,7 +174,7 @@ class ChatController extends Controller
                 $request->integer('recipient_id'),
                 $this->currentCampaign()->id(),
                 $this->currentCampaign()->isGm(),
-                $this->spellOptions($request),
+                SpellCasting::options($request->all()),
             );
             return response()->json(['message' => $message], Response::HTTP_CREATED);
         } catch (AuthorizationException $exception) {
@@ -187,28 +188,7 @@ class ChatController extends Controller
     /** @return array<string, array<int, string>> */
     private function spellRules(): array
     {
-        return [
-            'spell_id'   => ['required', 'integer'],
-            'dice'       => ['required', 'integer', 'min:1', 'max:10'],
-            'channelled' => ['boolean'],
-            'ingredient' => ['boolean'],
-            'shield'     => ['boolean'],
-            'dhar'       => ['boolean'],
-            'wind'       => ['integer', 'min:-3', 'max:3'],
-        ];
-    }
-
-    /** @return array{dice: int, channelled: bool, ingredient: bool, shield: bool, dhar: bool, wind: int} */
-    private function spellOptions(Request $request): array
-    {
-        return [
-            'dice'       => $request->integer('dice'),
-            'channelled' => $request->boolean('channelled'),
-            'ingredient' => $request->boolean('ingredient'),
-            'shield'     => $request->boolean('shield'),
-            'dhar'       => $request->boolean('dhar'),
-            'wind'       => $request->integer('wind'),
-        ];
+        return ['spell_id' => ['required', 'integer']] + SpellCasting::OPTION_RULES;
     }
 
     public function rollDice(Request $request): JsonResponse

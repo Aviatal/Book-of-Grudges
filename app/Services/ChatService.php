@@ -188,17 +188,7 @@ class ChatService
             return [];
         }
 
-        return $hero->weapons
-            ->sortBy('is_ranged')
-            ->map(fn (Weapon $weapon): array => [
-                'id'        => $weapon->id,
-                'name'      => $this->weaponName($weapon),
-                'is_ranged' => (bool) $weapon->is_ranged,
-                'attack'    => WeaponAttack::value($hero, $weapon),
-                'crushing_condition' => WeaponAttack::crushingCondition($hero, $weapon),
-            ])
-            ->values()
-            ->all();
+        return WeaponAttack::options($hero);
     }
 
     public function rollAttack(User $user, int $weaponId, int $campaignId, bool $conditionMet = false): Message
@@ -237,21 +227,8 @@ class ChatService
         }
 
         $weapon = $hero->weapons()->findOrFail($weaponId);
-        $bonus = WeaponAttack::value($hero, $weapon);
-        $rolls = [random_int(1, 10)];
-        if (WeaponAttack::isCrushing($hero, $weapon, $conditionMet)) {
-            $rolls[] = random_int(1, 10);
-        }
-        $roll = max($rolls);
 
-        return [$hero->name, json_encode([
-            'weapon'    => $this->weaponName($weapon),
-            'is_ranged' => (bool) $weapon->is_ranged,
-            'bonus'     => $bonus,
-            'rolls'     => $rolls,
-            'roll'      => $roll,
-            'total'     => $roll + $bonus,
-        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
+        return [$hero->name, json_encode(WeaponAttack::roll($hero, $weapon, $conditionMet), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
     }
 
     /**
@@ -262,33 +239,8 @@ class ChatService
     public function getSpellsForHero(User $user, int $campaignId): array
     {
         $hero = $this->casterFor($user, $campaignId);
-        $spells = $hero ? SpellCasting::castableSpells($hero) : collect();
 
-        if ($spells->isEmpty()) {
-            return ['can_cast' => false];
-        }
-
-        $channelling = $hero->skills->first(fn (Skill $skill): bool => $skill->name === SpellCasting::CHANNELLING_SKILL && $skill->pivot->hurdled);
-
-        return [
-            'can_cast' => true,
-            'magic' => SpellCasting::magic($hero),
-            'channelling' => ['skill_id' => $channelling->id, 'hero_skill_id' => $channelling->pivot->id],
-            'armor_penalty' => SpellCasting::armorPenalty($hero, false),
-            'shield_penalty' => SpellCasting::armorPenalty($hero, true) - SpellCasting::armorPenalty($hero, false),
-            'has_shield' => SpellCasting::hasShield($hero),
-            'has_dhar' => $hero->talents->contains('name', 'Czarnoksięstwo'),
-            'spells' => $spells->map(fn (Spell $spell): array => [
-                'id' => $spell->id,
-                'name' => $spell->name,
-                'type' => $spell->type,
-                'specialization' => $spell->specialization,
-                'casting_number' => (int) $spell->casting_number,
-                'casting_duration' => $spell->casting_duration,
-                'ingredient' => $spell->ingredient,
-                'ingredient_bonus' => SpellCasting::ingredientBonus($spell),
-            ])->all(),
-        ];
+        return $hero ? SpellCasting::book($hero) : ['can_cast' => false];
     }
 
     /** @param array{dice: int, channelled: bool, ingredient: bool, shield: bool, dhar: bool, wind: int} $options */
@@ -351,11 +303,6 @@ class ChatService
         );
 
         return [$hero->name, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
-    }
-
-    private function weaponName(Weapon $weapon): string
-    {
-        return trim((string) $weapon->pivot->additional_weapon_name) ?: $weapon->name;
     }
 
     public function rollDice(User $user, int $count, int $sides, int $campaignId): Message
