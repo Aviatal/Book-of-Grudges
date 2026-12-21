@@ -6,6 +6,7 @@ use App\Http\Controllers\CombatController;
 use App\Http\Controllers\CriticalHitsController;
 use App\Http\Controllers\ArmorsController;
 use App\Http\Controllers\CharactersController;
+use App\Http\Controllers\HeroNotificationController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DrawingsController;
 use App\Http\Controllers\Panel\CampaignController as PanelCampaignController;
@@ -98,7 +99,9 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
         Route::post('/{hero}/drop-talent', [CharactersController::class, 'dropTalent'])->name('character-sheet.drop-talent');
 
         Route::post('/{hero}/add-inventory-item', [CharactersController::class, 'addItem'])->name('character-sheet.add-item');
-        Route::post('/{hero}/equip-marketplace-item', [CharactersController::class, 'equipMarketplaceItem'])->name('character-sheet.add-marketplace-item');
+        Route::get('/{hero}/notifications', [HeroNotificationController::class, 'index'])->name('character-sheet.notifications');
+        Route::post('/{hero}/notifications/{notification}/read', [HeroNotificationController::class, 'read'])->name('character-sheet.notifications.read');
+        Route::post('/{hero}/notifications/{notification}/accept', [HeroNotificationController::class, 'accept'])->name('character-sheet.notifications.accept');
         Route::post('/{hero}/edit-inventory-item', [CharactersController::class, 'editItem'])->name('character-sheet.edit-item');
         Route::post('/{hero}/drop-item-from-inventory', [CharactersController::class, 'dropInventoryItem'])->name('character-sheet.drop-inventory-item');
 

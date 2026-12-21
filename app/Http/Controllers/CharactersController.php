@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\NotEnoughFatePointsException;
 use App\Exceptions\NotEnoughFortunePointsException;
-use App\Exceptions\NotEnoughMoneyException;
 use App\Models\Armor;
 use App\Models\Characteristic;
 use App\Models\Hero;
@@ -16,7 +15,6 @@ use App\Repositories\HeroesRepository;
 use App\Services\CreateCharacterService;
 use App\Services\FortunePointSatisfactionService;
 use App\Services\HeroService;
-use App\Services\TransactionsService;
 use App\Support\CurrentCampaign;
 use Auth;
 use DB;
@@ -34,7 +32,6 @@ class CharactersController extends Controller
         private readonly FortunePointSatisfactionService $fortunePointSatisfactionService,
         private readonly CreateCharacterService          $createCharacterService,
         private readonly HeroesRepository                $heroesRepository,
-        private readonly TransactionsService              $transactionsService,
     ) {}
 
     public function getHero(int $userId): JsonResponse
@@ -302,21 +299,6 @@ class CharactersController extends Controller
             'loading' => $request->get('loading'),
             'description' => $request->get('description')
         ]));
-    }
-
-    public function equipMarketplaceItem(Request $request, Hero $hero): ?JsonResponse
-    {
-        abort_unless($hero->user_id === Auth::id(), 403);
-
-        try {
-            return $this->transactionsService->equipMarketplaceItem($request, $hero);
-        } catch (NotEnoughMoneyException $exception) {
-            return response()->json(['message' => $exception->getMessage()], Response::HTTP_PAYMENT_REQUIRED);
-        } catch (\Throwable $exception) {
-            \Log::error('ERROR EQUIPPING MARKETPLACE ITEM');
-            \Log::error($exception);
-            return response()->json(['message' => 'Wystąpił błąd podczas zakładania ekwipunku. Majątek nie został pomniejszony'], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
     }
 
     public function editItem(Request $request, Hero $hero): JsonResponse

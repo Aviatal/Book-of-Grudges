@@ -625,6 +625,7 @@ import { isUnsavedId, useBoardLive } from '../../../composables/useBoardLive';
 import { eraseFromDrawing } from '../../../utils/eraser';
 import { splitStroke } from '../../../utils/stroke';
 import { playDiceSound } from '../../../utils/sound';
+import { useHeroNotifications } from '../../../composables/useHeroNotifications';
 import { parseSkillTest } from '../../../utils/chatMessageParsers';
 import { getApiErrorMessage } from '../../../utils/apiError';
 import { isPointRevealed } from '../../../utils/fog';
@@ -774,13 +775,11 @@ const subscribeRealtime = (): void => {
             addMessage(e.message);
         });
 
-    // MG może przyznać punkt szczęścia w trakcie sesji — gracz nie musi odświeżać strony.
+    // Popupy od MG (PD, punkty szczęścia, zakupy) — gracz nie musi odświeżać strony.
     if (props.heroId) {
-        window.Echo.private(`hero.${props.heroId}`)
-            .listen('.hero.fortune-points-added', () => {
-                fortunePoints.value++;
-                toast.success('Otrzymałeś punkt szczęścia od Mistrza Gry!');
-            });
+        useHeroNotifications(props.heroId, {
+            onState: state => { fortunePoints.value = state.fortune_points; },
+        });
     }
 };
 

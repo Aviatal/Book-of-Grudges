@@ -78,9 +78,8 @@
 
             <hero-watcher
                 :hero-id="hero.id"
-                @add-new-item="handleNewItem"
-                @experience-changed="handleAddExperience"
-                @fortune-points-changed="handleAddFortunePoints"
+                @purchased="handlePurchase"
+                @state-changed="handleStateChanged"
             ></hero-watcher>
         </template>
         <template v-else-if="isLoading">
@@ -127,21 +126,13 @@ import {computed, onMounted, onUnmounted, ref} from "vue";
 import {useToast} from "vue-toast-notification";
 import axios from "axios";
 import { emitter } from '../../../emitter'
-import {MarketplaceItem} from "../../../types/MarketplaceItem";
-import {Weapon} from "../../../types/Weapon";
-import {Armor} from "../../../types/Armor";
+import {HeroState, PurchaseResult} from "../../../composables/useHeroNotifications";
 import CreateHeroView from "@/views/hero-creating/CreateHeroView.vue";
 
 
 const props = defineProps({
     userId: Number
 });
-
-interface wealthUpdateObject {
-    goldCrowns: number,
-    silverShillings: number,
-    brassPennies: number
-}
 
 const isLoading = ref<boolean>(true);
 const hero = ref<Hero | null>(null);
@@ -208,8 +199,11 @@ const handleAddCharacteristic = (characteristicName: string, characteristic: Cha
         hero.value.current_wounds = changeCurrentWounds
     }
 }
-const handleNewItem = (newItem: MarketplaceItem|Weapon|Armor, type: string, wealth: wealthUpdateObject, equip: boolean) => {
-    if (equip) {
+const handlePurchase = ({item: {item: newItem, type}, wealth}: PurchaseResult, keep: boolean) => {
+    if (!hero.value) {
+        return;
+    }
+    if (keep) {
         switch (type) {
             case 'armor':
                 hero.value.armors.push(newItem)
@@ -249,18 +243,11 @@ const addArmorToInventory = (armor: any[]) => {
     }
     hero.value.inventory.push(armor)
 }
-const handleAddExperience = (experience: number) => {
+const handleStateChanged = (state: HeroState) => {
     if (!hero.value) {
         return;
     }
-    hero.value.current_experience += experience;
-    hero.value.all_experience += experience;
-}
-const handleAddFortunePoints = () => {
-    if (!hero.value) {
-        return;
-    }
-    hero.value.fortune_points++;
+    Object.assign(hero.value, state);
 }
 onMounted(() => {
     getHero();

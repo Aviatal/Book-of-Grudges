@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
 use App\Models\Hero;
+use App\Models\HeroNotification;
+use App\Services\HeroNotificationService;
 use App\Models\User;
 use App\Support\CurrentCampaign;
 use Illuminate\Http\Request;
 
 class FortunePointsController extends Controller
 {
+    public function __construct(private readonly HeroNotificationService $notificationService) {}
+
     public function getFortunePointsManagement()
     {
         $campaignId = $this->currentCampaign()->id();
@@ -40,6 +44,6 @@ class FortunePointsController extends Controller
         abort_unless($belongsToCampaign, 403);
 
         Hero::query()->where('id', $heroId)->increment('fortune_points');
-        event(new \App\Events\FortunePointsAdded($heroId));
+        $this->notificationService->send((int) $heroId, HeroNotification::TYPE_FORTUNE_POINT);
     }
 }
