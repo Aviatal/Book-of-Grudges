@@ -28,7 +28,7 @@
                     <h4 class="hp-section-title">Cechy</h4>
                     <div class="hp-char-grid">
                         <div
-                            v-for="key in charKeys"
+                            v-for="key in PRIMARY_KEYS"
                             :key="key"
                             class="hp-char-cell"
                             :class="{
@@ -39,6 +39,20 @@
                         >
                             <span class="hp-char-key">{{ key }}</span>
                             <span class="hp-char-val">{{ heroData.characteristics[key] ?? '—' }}</span>
+                        </div>
+                    </div>
+
+                    <h4 class="hp-section-title hp-section-title--secondary">Cechy drugorzędne</h4>
+                    <!-- Cech drugorzędnych nie da się testować, więc nie są klikalne -->
+                    <div class="hp-char-grid">
+                        <div
+                            v-for="key in SECONDARY_KEYS"
+                            :key="key"
+                            class="hp-char-cell"
+                            :class="{ empty: characteristicValue(heroData.characteristics, key) == null }"
+                        >
+                            <span class="hp-char-key">{{ key }}</span>
+                            <span class="hp-char-val">{{ characteristicValue(heroData.characteristics, key) ?? '—' }}</span>
                         </div>
                     </div>
                 </section>
@@ -94,6 +108,7 @@
 import { ref, onMounted } from 'vue';
 import axios from 'axios';
 import { Token } from '@/types/Token';
+import { PRIMARY_KEYS, SECONDARY_KEYS, characteristicValue } from './characteristics';
 
 const props = defineProps<{ token: Token; isGm?: boolean }>();
 defineEmits<{ (e: 'close'): void }>();
@@ -125,8 +140,6 @@ const modifier   = ref(0);
 const half       = ref(false);
 const isRolling  = ref(false);
 const rolledLabel = ref<string | null>(null);
-
-const charKeys = ['WW', 'US', 'K', 'Odp', 'Zr', 'Int', 'SW', 'Ogd', 'A', 'Żyw', 'Mag'];
 
 // ── Rzut ─────────────────────────────────────────────────────────────────────
 
@@ -245,6 +258,8 @@ onMounted(async () => {
     transition: color 0.2s;
 }
 .hp-close:hover { color: #e4d8b4; }
+
+.hp-section-title--secondary { margin-top: 0.75rem; }
 
 /* ── Loading ──────────────────────────────────────────────────────────────── */
 .hp-loading {

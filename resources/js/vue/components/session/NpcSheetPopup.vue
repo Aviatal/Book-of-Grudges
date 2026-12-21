@@ -35,7 +35,7 @@
                     <h4 class="section-title">Cechy</h4>
                     <div class="char-grid">
                         <div
-                            v-for="key in charKeys"
+                            v-for="key in PRIMARY_KEYS"
                             :key="key"
                             class="char-cell"
                             :class="{
@@ -46,6 +46,20 @@
                         >
                             <span class="char-key">{{ key }}</span>
                             <span class="char-val">{{ sheet.characteristics[key] ?? '—' }}</span>
+                        </div>
+                    </div>
+
+                    <h4 class="section-title section-title--secondary">Cechy drugorzędne</h4>
+                    <!-- Cech drugorzędnych nie da się testować, więc nie są klikalne -->
+                    <div class="char-grid">
+                        <div
+                            v-for="key in SECONDARY_KEYS"
+                            :key="key"
+                            class="char-cell"
+                            :class="{ empty: characteristicValue(sheet.characteristics, key) == null }"
+                        >
+                            <span class="char-key">{{ key }}</span>
+                            <span class="char-val">{{ characteristicValue(sheet.characteristics, key) ?? '—' }}</span>
                         </div>
                     </div>
                 </section>
@@ -200,6 +214,7 @@ import { Token, NpcSheet } from '@/types/Token';
 import { loadNpcCatalogs, type DbWeapon, type DbArmor, type DbSkill, type DbTalent } from './npcCatalogCache';
 import NpcWoundsCounter from './NpcWoundsCounter.vue';
 import { npcWounds } from './npcWounds';
+import { PRIMARY_KEYS, SECONDARY_KEYS, characteristicValue } from './characteristics';
 
 const props = defineProps<{ token: Token; canRoll?: boolean }>();
 defineEmits<{ (e: 'close'): void }>();
@@ -237,8 +252,6 @@ const rollTest = async (characteristic: string, label: string, skillIndex: numbe
         isRolling.value = false;
     }
 };
-
-const charKeys = ['WW', 'US', 'K', 'Odp', 'Zr', 'Int', 'SW', 'Ogd', 'A', 'Żyw', 'Mag'];
 
 // ---- Raw data from DB (broń/pancerz/umiejętności/zdolności — wspólny cache modułowy) ----
 const dbWeapons = ref<DbWeapon[]>([]);
@@ -451,6 +464,8 @@ onMounted(async () => {
 .char-cell.empty { opacity: 0.35; }
 .char-key { font-size: 0.65rem; font-weight: bold; color: #8b5a2b; text-transform: uppercase; }
 .char-val { font-size: 1rem; font-weight: bold; color: #e4d8b4; line-height: 1.2; }
+
+.section-title--secondary { margin-top: 0.75rem; }
 
 /* Tables */
 .popup-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
