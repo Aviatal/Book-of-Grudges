@@ -27,6 +27,58 @@ class WeaponAttack
         };
     }
 
+    /** Nazwa własna z karty („Kordelas”) wygrywa z nazwą z katalogu. */
+    public static function name(Weapon $weapon): string
+    {
+        return trim((string) $weapon->pivot->additional_weapon_name) ?: $weapon->name;
+    }
+
+    /**
+     * Lista broni do wyboru ataku: najpierw biała, potem dystansowa.
+     *
+     * @param Hero $hero z relacjami `characteristic`, `talents` i `weapons.traits`
+     * @param (\Closure(Weapon): int)|null $id czym front wskaże broń; domyślnie jej id z katalogu
+     * @return list<array{id: int, name: string, is_ranged: bool, attack: int, crushing_condition: ?string}>
+     */
+    public static function options(Hero $hero, ?\Closure $id = null): array
+    {
+        return $hero->weapons
+            ->sortBy('is_ranged')
+            ->map(fn (Weapon $weapon): array => [
+                'id'        => $id ? $id($weapon) : $weapon->id,
+                'name'      => self::name($weapon),
+                'is_ranged' => (bool) $weapon->is_ranged,
+                'attack'    => self::value($hero, $weapon),
+                'crushing_condition' => self::crushingCondition($hero, $weapon),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Rzut k10 + bonus ataku — treść wiadomości typu `attack`.
+     *
+     * @return array<string, mixed>
+     */
+    public static function roll(Hero $hero, Weapon $weapon, bool $conditionMet): array
+    {
+        $bonus = self::value($hero, $weapon);
+        $rolls = [random_int(1, 10)];
+        if (self::isCrushing($hero, $weapon, $conditionMet)) {
+            $rolls[] = random_int(1, 10);
+        }
+        $roll = max($rolls);
+
+        return [
+            'weapon'    => self::name($weapon),
+            'is_ranged' => (bool) $weapon->is_ranged,
+            'bonus'     => $bonus,
+            'rolls'     => $rolls,
+            'roll'      => $roll,
+            'total'     => $roll + $bonus,
+        ];
+    }
+
     /**
      * Broń druzgocząca rzuca 2k10 na obrażenia i bierze wyższy wynik.
      */

@@ -21,14 +21,15 @@ interface DamageReduction {
     locations: { name: string; armor: number; total: number }[];
 }
 
-const props = defineProps<{ heroId: number }>();
+// Adres redukcji: bohatera gracza albo tokenu NPC
+const props = defineProps<{ url: string }>();
 
 const reduction = ref<DamageReduction | null>(null);
 const failed = ref(false);
 
 const load = async (): Promise<void> => {
     try {
-        const { data } = await axios.get<DamageReduction>(`/session/heroes/${props.heroId}/damage-reduction`);
+        const { data } = await axios.get<DamageReduction>(props.url);
         reduction.value = data;
         failed.value = false;
     } catch (e) {

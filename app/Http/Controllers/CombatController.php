@@ -11,6 +11,7 @@ use App\Repositories\ChatRepository;
 use App\Support\CurrentCampaign;
 use App\Support\DamageReduction;
 use App\Support\HitLocation;
+use App\Support\NpcCombatant;
 use App\Support\SkillTestOutcome;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -579,6 +580,7 @@ class CombatController extends Controller
             'modifier'       => ['integer', 'min:-40', 'max:40'],
             'half'           => ['boolean'],
             'skill_index'    => ['nullable', 'integer', 'min:0'],
+            'skill_id'       => ['nullable', 'integer'],
         ]);
 
         $sheet = $token->sheet;
@@ -601,6 +603,13 @@ class CombatController extends Controller
         $skillBonus = $request->filled('skill_index')
             ? $this->npcSkillBonus($sheet, $request->integer('skill_index'), $char)
             : 0;
+        $skillId = $request->filled('skill_index')
+            ? ($sheet['skills'][$request->integer('skill_index')]['skill_id'] ?? null)
+            : ($request->filled('skill_id') ? $request->integer('skill_id') : null);
+        $skill = $skillId ? Skill::find($skillId) : null;
+        if ($skill?->characteristic === $char) {
+            $skillBonus += SkillTestOutcome::talentBonus(NpcCombatant::hero($token), $skill);
+        }
         $effective = max(0, $base + $skillBonus + $modifier);
 
         $roll   = random_int(1, 100);

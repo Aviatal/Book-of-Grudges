@@ -12,6 +12,7 @@ use App\Http\Controllers\DrawingsController;
 use App\Http\Controllers\Panel\CampaignController as PanelCampaignController;
 use App\Http\Controllers\Panel\FortunePointsController;
 use App\Http\Controllers\HomepageController;
+use App\Http\Controllers\NpcActionsController;
 use App\Http\Controllers\Panel\ExperienceController;
 use App\Http\Controllers\Panel\PurchaseController;
 use App\Http\Controllers\Panel\SuperadminController;
@@ -131,6 +132,10 @@ Route::middleware(['auth', 'verified', 'campaign.selected'])->group(function (){
             Route::patch('/{token}/scale', [SessionController::class, 'scaleToken'])->name('tokens.scale');
             Route::patch('/{token}/wounds', [SessionController::class, 'updateTokenWounds'])->name('tokens.wounds');
             Route::post('/{token}/roll', [CombatController::class, 'rollNpcTest'])->name('tokens.roll-npc-test');
+            Route::get('/{token}/actions', [NpcActionsController::class, 'show'])->name('tokens.actions');
+            Route::get('/{token}/damage-reduction', [NpcActionsController::class, 'damageReduction'])->name('tokens.damage-reduction');
+            Route::post('/{token}/roll-attack', [NpcActionsController::class, 'rollAttack'])->name('tokens.roll-attack');
+            Route::post('/{token}/roll-spell', [NpcActionsController::class, 'rollSpell'])->name('tokens.roll-spell');
         });
         Route::group(['prefix' => 'drawings'], function () {
             Route::get('/', [DrawingsController::class, 'getDrawings'])->name('drawings.get-drawings');

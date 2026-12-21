@@ -30,6 +30,16 @@ class SpellCasting
 
     private const int FAITH_ARMOR_RELIEF = 3;
 
+    /** Reguły walidacji opcji rzutu zaklęcia (bez `spell_id`). */
+    public const array OPTION_RULES = [
+        'dice'       => ['required', 'integer', 'min:1', 'max:10'],
+        'channelled' => ['boolean'],
+        'ingredient' => ['boolean'],
+        'shield'     => ['boolean'],
+        'dhar'       => ['boolean'],
+        'wind'       => ['integer', 'min:-3', 'max:3'],
+    ];
+
     private Closure $die;
 
     /** @param (Closure(int): int)|null $die rzut kością o podanej liczbie ścian — podmieniany w testach */
@@ -68,6 +78,86 @@ class SpellCasting
             ->filter(fn (Spell $spell): bool => $speaksArcane || self::isHedgeSpell($spell))
             ->filter(fn (Spell $spell): bool => $spell->type !== 'CZARNOKSIĘSKA' || self::hasTalent($hero, 'Czarnoksięstwo'))
             ->values();
+    }
+
+    /**
+     * Dane do zakładki „Zaklęcia”. `can_cast` = false chowa przycisk.
+     *
+     * @return array<string, mixed>
+     */
+    public static function book(Hero $hero): array
+    {
+        $spells = self::castableSpells($hero);
+
+        if ($spells->isEmpty()) {
+            return ['can_cast' => false];
+        }
+
+        $channelling = $hero->skills->first(fn (Skill $skill): bool => $skill->name === self::CHANNELLING_SKILL && $skill->pivot->hurdled);
+
+        return [
+            'can_cast' => true,
+            'magic' => self::magic($hero),
+            'channelling' => ['skill_id' => $channelling->id, 'hero_skill_id' => $channelling->pivot->id],
+            'armor_penalty' => self::armorPenalty($hero, false),
+            'shield_penalty' => self::armorPenalty($hero, true) - self::armorPenalty($hero, false),
+            'has_shield' => self::hasShield($hero),
+            'has_dhar' => $hero->talents->contains('name', 'Czarnoksięstwo'),
+            'spells' => $spells->map(fn (Spell $spell): array => [
+                'id' => $spell->id,
+                'name' => $spell->name,
+                'type' => $spell->type,
+                'specialization' => $spell->specialization,
+                'casting_number' => (int) $spell->casting_number,
+                'casting_duration' => $spell->casting_duration,
+                'ingredient' => $spell->ingredient,
+                'ingredient_bonus' => self::ingredientBonus($spell),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * Czego brakuje, żeby móc rzucać zaklęcia — podpowiedź dla MG przy karcie NPC.
+     *
+     * @return list<string>
+     */
+    public static function missingRequirements(Hero $hero): array
+    {
+        $missing = [];
+
+        if (self::magic($hero) < 1) {
+            $missing[] = 'cecha Mag co najmniej 1';
+        }
+        if (self::hasTalent($hero, 'Odporność na Chaos')) {
+            $missing[] = 'brak zdolności „Odporność na Chaos”';
+        }
+        if (!self::hasSkill($hero, self::CHANNELLING_SKILL)) {
+            $missing[] = 'umiejętność „' . self::CHANNELLING_SKILL . '”';
+        }
+        if (!self::hasSkill($hero, self::LANGUAGE_SKILL) && !self::hasTalent($hero, self::HEDGE_TALENT)) {
+            $missing[] = 'umiejętność „' . self::LANGUAGE_SKILL . '” (lub zdolność „' . self::HEDGE_TALENT . '”)';
+        }
+        if (!$missing) {
+            $missing[] = 'zdolność magiczna z zaklęciami, które może rzucać';
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @param array<string, mixed> $input dane po walidacji z OPTION_RULES
+     * @return array{dice: int, channelled: bool, ingredient: bool, shield: bool, dhar: bool, wind: int}
+     */
+    public static function options(array $input): array
+    {
+        return [
+            'dice'       => (int) $input['dice'],
+            'channelled' => (bool) ($input['channelled'] ?? false),
+            'ingredient' => (bool) ($input['ingredient'] ?? false),
+            'shield'     => (bool) ($input['shield'] ?? false),
+            'dhar'       => (bool) ($input['dhar'] ?? false),
+            'wind'       => (int) ($input['wind'] ?? 0),
+        ];
     }
 
     /**

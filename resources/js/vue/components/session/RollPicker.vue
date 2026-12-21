@@ -1,6 +1,6 @@
 <template>
     <div class="chat-actions">
-        <button v-if="canTestSkills" class="roll-btn" @click="toggleSkillPicker" :disabled="disabled" :class="{ active: showSkillPicker }">
+        <button v-if="canTestSkills && !hideSkillTest" class="roll-btn" @click="toggleSkillPicker" :disabled="disabled" :class="{ active: showSkillPicker }">
             🎯 Test umiejętności
         </button>
         <button v-if="canTestSkills" class="roll-btn" @click="toggleAttackPicker" :disabled="disabled" :class="{ active: showAttackPicker }">
@@ -9,16 +9,16 @@
         <button v-if="spellBook" class="roll-btn" @click="toggleSpellPicker" :disabled="disabled" :class="{ active: showSpellPicker }">
             ✨ Zaklęcia
         </button>
-        <button class="roll-btn" @click="toggleDicePicker" :disabled="disabled" :class="{ active: showDicePicker }">
+        <button v-if="!hideDice" class="roll-btn" @click="toggleDicePicker" :disabled="disabled" :class="{ active: showDicePicker }">
             🎲 Rzut kośćmi
         </button>
-        <button v-if="armorHeroId" class="roll-btn" @click="toggleArmor" :class="{ active: showArmor }">
+        <button v-if="damageReductionUrl" class="roll-btn" @click="toggleArmor" :class="{ active: showArmor }">
             🛡️ Pancerz
         </button>
         <slot name="actions" />
     </div>
 
-    <DamageReductionPanel v-if="showArmor && armorHeroId" :hero-id="armorHeroId" />
+    <DamageReductionPanel v-if="showArmor && damageReductionUrl" :key="damageReductionUrl" :url="damageReductionUrl" />
 
     <div v-if="showDicePicker" class="dice-picker">
         <div class="dice-picker-count">
@@ -66,7 +66,7 @@
                 </button>
             </div>
             <div v-if="!weapons.length" class="skill-picker-info">
-                {{ isLoadingWeapons ? 'Ładowanie...' : 'Nie masz broni na karcie postaci' }}
+                {{ isLoadingWeapons ? 'Ładowanie...' : noWeaponsText ?? 'Nie masz broni na karcie postaci' }}
             </div>
         </div>
     </div>
@@ -163,8 +163,12 @@ const props = defineProps<{
     disabled?: boolean;
     // Testy cech i umiejętności liczą się z karty bohatera — bez niego zostają same kości
     canTestSkills: boolean;
-    // Bohater, którego redukcję obrażeń można podejrzeć — bez niego nie ma przycisku „Pancerz”
-    armorHeroId?: number;
+    // Skąd pobrać redukcję obrażeń — bez tego nie ma przycisku „Pancerz”
+    damageReductionUrl?: string;
+    noWeaponsText?: string;
+    // Chowa przycisk testu tam, gdzie cechy i umiejętności są już klikalne obok
+    hideSkillTest?: boolean;
+    hideDice?: boolean;
     // null = bohater nie czaruje
     spellBook: SpellBook | null;
 }>();

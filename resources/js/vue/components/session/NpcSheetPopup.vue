@@ -24,6 +24,9 @@
             </div>
 
             <template v-else>
+                <!-- Pancerz, atak i zaklęcia (tylko MG) -->
+                <NpcCardActions v-if="canRoll" :token="token" @message="showResult" />
+
                 <!-- Żywotność (tylko MG) -->
                 <section v-if="canRoll && npcWounds(token)" class="popup-section">
                     <h4 class="section-title">Żywotność</h4>
@@ -144,7 +147,7 @@
                                 :key="s.id"
                                 class="skill-chip"
                                 :class="{ rollable: s.value != null }"
-                                @click="s.value != null && rollTest(s.characteristic, s.name)"
+                                @click="s.value != null && rollTest(s.characteristic, s.name, null, s.id)"
                             >
                                 <span class="skill-name">{{ s.name }}</span>
                                 <span class="skill-char">{{ s.characteristic }}</span>
@@ -198,7 +201,6 @@
                             <input type="checkbox" v-model="half" />
                             <span>½ wartości</span>
                         </label>
-                        <span v-if="rolledLabel" class="roll-feedback">✓ {{ rolledLabel }}</span>
                     </div>
                     <p class="roll-hint">Kliknij cechę lub umiejętność, by rzucić test</p>
                 </section>
@@ -213,11 +215,19 @@ import axios from 'axios';
 import { Token, NpcSheet } from '@/types/Token';
 import { loadNpcCatalogs, type DbWeapon, type DbArmor, type DbSkill, type DbTalent } from './npcCatalogCache';
 import NpcWoundsCounter from './NpcWoundsCounter.vue';
+import NpcCardActions from './NpcCardActions.vue';
+import type { Message } from '@/types/Message';
 import { npcWounds } from './npcWounds';
 import { PRIMARY_KEYS, SECONDARY_KEYS, characteristicValue } from './characteristics';
 
 const props = defineProps<{ token: Token; canRoll?: boolean }>();
-defineEmits<{ (e: 'close'): void }>();
+const emit = defineEmits<{ (e: 'close'): void; (e: 'message', message: Message): void }>();
+
+// Karta zasłania czat, więc po udanym rzucie się zamyka; przy błędzie zostaje otwarta
+const showResult = (message: Message): void => {
+    emit('message', message);
+    emit('close');
+};
 
 const sheet          = computed<NpcSheet | null>(() => props.token.sheet ?? null);
 const loading        = ref(true);
@@ -230,22 +240,20 @@ const toggleTalent = (i: number) => {
 const modifier  = ref(0);
 const half      = ref(false);
 const isRolling = ref(false);
-const rolledLabel = ref<string | null>(null);
 
-const rollTest = async (characteristic: string, label: string, skillIndex: number | null = null): Promise<void> => {
+const rollTest = async (characteristic: string, label: string, skillIndex: number | null = null, skillId: number | null = null): Promise<void> => {
     if (isRolling.value || !props.canRoll) return;
     isRolling.value = true;
-    rolledLabel.value = null;
     try {
-        await axios.post(`/session/tokens/${props.token.id}/roll`, {
+        const { data } = await axios.post<{ message: Message }>(`/session/tokens/${props.token.id}/roll`, {
             characteristic,
             label,
             modifier: modifier.value,
             half: half.value,
             skill_index: skillIndex,
+            skill_id: skillId,
         });
-        rolledLabel.value = label;
-        setTimeout(() => { rolledLabel.value = null; }, 2000);
+        showResult(data.message);
     } catch (e) {
         console.error('Błąd testu cechy NPC', e);
     } finally {
@@ -621,13 +629,6 @@ onMounted(async () => {
 }
 .half-label input { accent-color: #d4af37; cursor: pointer; }
 
-.roll-feedback {
-    font-size: 0.75rem;
-    color: #7dbf7d;
-    font-weight: 700;
-    animation: fade-in 0.2s ease;
-}
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 .roll-hint {
     font-size: 0.68rem;
