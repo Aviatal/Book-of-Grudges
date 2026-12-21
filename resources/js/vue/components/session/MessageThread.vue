@@ -13,7 +13,7 @@
                         :src="avatarFor(msg)"
                         :alt="msg.author_name"
                         class="chat-avatar"
-                        @error="brokenAvatars.add(msg.user_id)"
+                        @error="brokenAvatars.add(avatarFor(msg)!)"
                     />
                     <span v-else class="chat-avatar chat-avatar-initial" :style="{ background: avatarColor(msg.author_name) }">
                         {{ msg.author_name.charAt(0).toUpperCase() }}
@@ -223,12 +223,15 @@ const startsGroup = (index: number): boolean => {
 const formatTime = (isoString: string): string =>
     new Date(isoString).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
 
-// Zdjęcia z tokenów bohaterów: user_id => adres. Brak wpisu (MG, gracz bez tokenu) = inicjał.
+// Zdjęcia z tokenów bohaterów: user_id => adres. Rzut tokenem niesie własne zdjęcie (avatar_url).
+// Brak obu (MG, gracz bez tokenu) = inicjał.
 const avatars = ref<Record<number, string>>({});
-const brokenAvatars = reactive(new Set<number>());
+const brokenAvatars = reactive(new Set<string>());
 
-const avatarFor = (msg: Message): string | undefined =>
-    brokenAvatars.has(msg.user_id) ? undefined : avatars.value[msg.user_id];
+const avatarFor = (msg: Message): string | undefined => {
+    const url = msg.avatar_url ?? avatars.value[msg.user_id];
+    return url && !brokenAvatars.has(url) ? url : undefined;
+};
 
 const avatarColor = (name: string): string => {
     const hue = [...name].reduce((sum, char) => sum + char.charCodeAt(0) * 31, 0) % 360;

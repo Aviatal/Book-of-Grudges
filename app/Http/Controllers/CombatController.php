@@ -103,7 +103,7 @@ class CombatController extends Controller
             if ($p['is_npc'] && $p['initiative'] !== null) {
                 if ($tokenId === 0 || (int) $p['token_id'] === $tokenId) {
                     $text    = "🎲 Rzut na inicjatywę: Zr ({$p['zr']}) + k10 [{$p['roll']}] = {$p['initiative']}";
-                    $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll');
+                    $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll', $this->tokenImage($p['token_id']));
                     broadcast(new MessageSentEvent($message, $this->currentCampaign()->id()));
                 }
             }
@@ -153,7 +153,7 @@ class CombatController extends Controller
 
         if ($rolledP) {
             $text    = "🎲 Rzut na inicjatywę: Zr ({$rolledP['zr']}) + k10 [{$rolledP['roll']}] = {$rolledP['initiative']}";
-            $message = $this->chatRepository->saveMessage($request->user()->id, $rolledP['name'], $text, $this->currentCampaign()->id(), 'roll');
+            $message = $this->chatRepository->saveMessage($request->user()->id, $rolledP['name'], $text, $this->currentCampaign()->id(), 'roll', $this->tokenImage($rolledP['token_id']));
             broadcast(new MessageSentEvent($message, $this->currentCampaign()->id()));
         }
 
@@ -197,7 +197,7 @@ class CombatController extends Controller
         foreach ($state['participants'] as $p) {
             if (!$p['is_npc'] && (int) $p['hero_id'] === $heroId) {
                 $text    = "🎲 Rzut na inicjatywę: Zr ({$p['zr']}) + k10 [{$p['roll']}] = {$p['initiative']}";
-                $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll');
+                $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll', $this->tokenImage($p['token_id']));
                 broadcast(new MessageSentEvent($message, $this->currentCampaign()->id()));
                 break;
             }
@@ -294,7 +294,7 @@ class CombatController extends Controller
         if ($inTurnPhase) {
             foreach ($added as $p) {
                 $text    = "🎲 Dołącza do walki: Zr ({$p['zr']}) + k10 [{$p['roll']}] = {$p['initiative']}";
-                $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll');
+                $message = $this->chatRepository->saveMessage($request->user()->id, $p['name'], $text, $this->currentCampaign()->id(), 'roll', $this->tokenImage($p['token_id']));
                 broadcast(new MessageSentEvent($message, $this->currentCampaign()->id()));
             }
         }
@@ -621,13 +621,19 @@ class CombatController extends Controller
             'hit_location'         => HitLocation::forTest($request->input('characteristic'), $roll, $effective),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
-        $message = $this->chatRepository->saveMessage($request->user()->id, $token->name, $text, $this->currentCampaign()->id(), 'skill_test');
+        $message = $this->chatRepository->saveMessage($request->user()->id, $token->name, $text, $this->currentCampaign()->id(), 'skill_test', $token->image);
         broadcast(new MessageSentEvent($message, $this->currentCampaign()->id()));
 
         return response()->json(['message' => $message], Response::HTTP_CREATED);
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // Nazwa pliku obrazka tokenu — czat pokazuje ją zamiast zdjęcia autora wiadomości
+    private function tokenImage(int $tokenId): ?string
+    {
+        return Token::where('campaign_id', $this->currentCampaign()->id())->whereKey($tokenId)->value('image');
+    }
+
     // MG ma dostęp do każdego bohatera w bieżącej kampanii; gracz wyłącznie do własnego
     private function authorizeHeroAccess(Hero $hero): void
     {

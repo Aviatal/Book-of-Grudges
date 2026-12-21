@@ -38,7 +38,7 @@ class ChatRepository
             ->all();
     }
 
-    public function saveMessage(int $userId, string $authorName, string $text, int $campaignId, string $type = 'chat'): Message
+    public function saveMessage(int $userId, string $authorName, string $text, int $campaignId, string $type = 'chat', ?string $avatar = null): Message
     {
         return Message::create([
             'user_id' => $userId,
@@ -46,6 +46,7 @@ class ChatRepository
             'text' => $text,
             'type' => $type,
             'campaign_id' => $campaignId,
+            'avatar' => $avatar,
         ]);
     }
 

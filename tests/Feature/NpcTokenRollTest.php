@@ -29,6 +29,7 @@ class NpcTokenRollTest extends TestCase
         ]);
         $token = Token::create(['name' => 'Zbój', 'x' => 0, 'y' => 0, 'campaign_id' => $campaign->id]);
         $token->sheet = ['characteristics' => ['WW' => 40]];
+        $token->image = 'zboj.webp';
         $token->save();
 
         $this->actingAs($gm)
@@ -36,7 +37,10 @@ class NpcTokenRollTest extends TestCase
             ->postJson("/session/tokens/{$token->id}/roll", ['characteristic' => 'WW', 'label' => 'Unik'])
             ->assertCreated();
 
-        $payload = json_decode(Message::where('type', 'skill_test')->sole()->text, true);
+        $message = Message::where('type', 'skill_test')->sole();
+        $this->assertStringEndsWith('tokens/zboj.webp', $message->avatar_url);
+
+        $payload = json_decode($message->text, true);
 
         $this->assertSame(SkillTestOutcome::isFumble($payload['roll']), $payload['fumble']);
         $this->assertSame(SkillTestOutcome::levels($payload['roll'], 40), $payload['levels']);
