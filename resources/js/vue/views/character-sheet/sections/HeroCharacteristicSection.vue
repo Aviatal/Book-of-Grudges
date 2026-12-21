@@ -9,13 +9,14 @@
                 v-for="code in primaryCodes"
                 :key="code"
                 class="stat-card stat-card--clickable"
+                :class="`stat-card--${schemeState(code)}`"
                 title="Kliknij, aby rozwinąć cechę"
                 @click="developCharacteristic(code)"
             >
                 <div class="stat-card__code">{{ code }}</div>
                 <div class="stat-card__value">{{ totalValue(code) }}</div>
                 <div class="stat-card__detail">{{ characteristic[code]?.pivot.start_value }} + {{ characteristic[code]?.pivot.advancement }}</div>
-                <div class="stat-card__available">dostępne: {{ characteristic[code]?.available_advancement ?? '-' }}</div>
+                <div class="stat-card__available">Schemat rozwoju: {{ characteristic[code]?.available_advancement ?? '-' }}</div>
                 <button class="stat-card__develop" @click.stop="developCharacteristic(code)">+</button>
             </div>
         </div>
@@ -29,7 +30,7 @@
                 v-for="stat in secondaryConfig"
                 :key="stat.code"
                 class="stat-card"
-                :class="{ 'stat-card--clickable': !stat.derivedFrom }"
+                :class="stat.derivedFrom ? null : ['stat-card--clickable', `stat-card--${schemeState(stat.code)}`]"
                 :title="stat.derivedFrom ? '' : 'Kliknij, aby rozwinąć cechę'"
                 @click="stat.derivedFrom ? null : developCharacteristic(stat.code)"
             >
@@ -41,13 +42,19 @@
                 <template v-else>
                     <div class="stat-card__value">{{ totalValue(stat.code) }}</div>
                     <div class="stat-card__detail">{{ characteristic[stat.code]?.pivot.start_value }} + {{ characteristic[stat.code]?.pivot.advancement }}</div>
-                    <div class="stat-card__available">dostępne: {{ characteristic[stat.code]?.available_advancement ?? '-' }}</div>
+                    <div class="stat-card__available">Schemat rozwoju: {{ characteristic[stat.code]?.available_advancement ?? '-' }}</div>
                     <button class="stat-card__develop" @click.stop="developCharacteristic(stat.code)">+</button>
                 </template>
             </div>
         </div>
 
-        <div class="stat-footer-note">Kliknij <span class="stat-footer-note__accent">+</span>, aby rozwinąć cechę za punkty doświadczenia.</div>
+        <div class="stat-legend">
+            <span class="stat-legend__item stat-legend__item--none">poza schematem rozwoju</span>
+            <span class="stat-legend__item stat-legend__item--partial">do rozwinięcia</span>
+            <span class="stat-legend__item stat-legend__item--full">w pełni rozwinięte</span>
+        </div>
+
+        <div class="stat-footer-note">Kliknij <span class="stat-footer-note__accent">+</span>, aby rozwinąć cechę za punkty doświadczenia. Obecne PD: {{ currentExperience }}</div>
     </div>
 </template>
 <script setup lang="ts">
@@ -59,6 +66,7 @@ import {CharacteristicPivot} from "../../../../types/Hero";
 const props = defineProps<{
     characteristicData: Object
     heroId: number
+    currentExperience: number
 }>();
 
 const emits = defineEmits<{
@@ -85,9 +93,25 @@ const totalValue = (code: string): number => {
     return stat ? stat.pivot.start_value + stat.pivot.advancement : 0;
 };
 
+const schemeState = (code: string): 'none' | 'partial' | 'full' => {
+    const stat = characteristic.value[code];
+    const available = stat?.available_advancement ?? 0;
+    if (!available) return 'none';
+    return stat.pivot.advancement >= available ? 'full' : 'partial';
+};
+
+// Te same progi co w CharactersController::updateCharacteristic.
+const experienceCost = (code: string): number => {
+    if (code === 'PO' || code === 'PP') return 0;
+    const step = primaryCodes.includes(code) ? 5 : 1;
+    const stat = characteristic.value[code];
+    return stat.pivot.advancement + step > (stat.available_advancement ?? 0) ? 200 : 100;
+};
+
 const developCharacteristic = (characteristicName: string): void => {
     let titleText = 'Czy na pewno chcesz rozwinąć umiejętność?';
-    let subtitleText = 'Będzie Cię to kosztowało punkty doświadczenia!';
+    const cost = experienceCost(characteristicName);
+    let subtitleText = `Będzie Cię to kosztowało ${cost} PD${cost === 200 ? ' (poza schematem rozwoju)' : ''}.`;
     if (characteristicName === 'PP') {
         titleText = 'Czy na pewno zasłużyłeś na uzyskanie Punktu Przeznaczenia, miernoto?'
         subtitleText = 'Czytaj: "Czy Mistrz gry przyznał Ci Punkt Przeznaczenia?"'
@@ -99,6 +123,7 @@ const developCharacteristic = (characteristicName: string): void => {
         .fire({
             title: titleText,
             text: subtitleText,
+            footer: `<small>Twoje obecne PD: ${Number(props.currentExperience)}</small>`,
             showDenyButton: true,
             showCancelButton: false,
             confirmButtonText: "Tak!",
@@ -177,6 +202,31 @@ const getRelatedCharacteristicValue = (basedOn: string) => {
     cursor: pointer;
 }
 
+.stat-card--none {
+    border-style: dashed;
+}
+
+.stat-card--none .stat-card__value {
+    opacity: .6;
+}
+
+.stat-card--partial {
+    border-color: var(--gold-muted);
+}
+
+.stat-card--full {
+    border-color: #56704a;
+    background: linear-gradient(#1f2219, #151710);
+}
+
+.stat-card--full .stat-card__available {
+    color: #8fae7e;
+}
+
+.stat-card--full .stat-card__available::after {
+    content: ' ✓';
+}
+
 .stat-card--clickable:hover {
     border-color: var(--border-accent-hover);
 }
@@ -227,8 +277,40 @@ const getRelatedCharacteristicValue = (basedOn: string) => {
     background: #241d14;
 }
 
-.stat-footer-note {
+.stat-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
     margin-top: 16px;
+    font-size: 12px;
+    color: var(--text-faint);
+}
+
+.stat-legend__item::before {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 7px;
+    border: 1px solid var(--border-default);
+}
+
+.stat-legend__item--none::before {
+    border-style: dashed;
+    border-color: var(--text-faint);
+}
+
+.stat-legend__item--partial::before {
+    border-color: var(--gold-muted);
+}
+
+.stat-legend__item--full::before {
+    border-color: #56704a;
+    background: #1f2219;
+}
+
+.stat-footer-note {
+    margin-top: 10px;
     font-size: 14px;
     color: var(--text-faint);
     font-style: italic;

@@ -11,7 +11,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 
 class CreateHeroRepository
 {
-    public function createHero(array $personalDetails, int $professionId, string $race, array $secondaryCharacteristics, array $money, int $campaignId): Hero
+    public function createHero(array $personalDetails, int $professionId, string $race, array $secondaryCharacteristics, array $money, int $campaignId, array $freeAdvance): Hero
     {
         if(!\Auth::check()) {
             throw new AuthorizationException('NIe jesteś zalogowany');
@@ -27,8 +27,8 @@ class CreateHeroRepository
             'gold_crowns' => $money['gc'],
             'silver_shillings' => $money['ss'],
             'brass_pennies' => $money['bp'],
-            'current_wounds' => $secondaryCharacteristics['wounds'],
-            'fortune_points' => $secondaryCharacteristics['fate'],
+            'current_wounds' => $secondaryCharacteristics['wounds'] + ($freeAdvance['key'] === 'Żyw' ? 1 : 0),
+            'fortune_points' => $secondaryCharacteristics['fate'] + ($freeAdvance['key'] === 'PP' ? 1 : 0),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -77,7 +77,9 @@ class CreateHeroRepository
                 'advancement' => 0,
             ];
         }
-        $attachData[$characteristicsModels[$freeAdvance['key']]]['start_value'] += in_array($freeAdvance['value'], Characteristic::PRIMARY_CHARACTERISTICS, true) ? 5 : 1;
+        // Darmowe rozwinięcie to rozwinięcie ze schematu profesji — nie podnosi wartości początkowej.
+        $isPrimary = in_array(strtoupper($freeAdvance['key']), Characteristic::PRIMARY_CHARACTERISTICS, true);
+        $attachData[$characteristicsModels[$freeAdvance['key']]]['advancement'] = $isPrimary ? 5 : 1;
         $hero->characteristic()->attach($attachData);
     }
 
