@@ -22,20 +22,33 @@
             <!-- Cechy -->
             <div v-if="activeTab === 'characteristics'" class="tab-content">
                 <p class="tab-hint">Wpisz wartości końcowe (bazowe + modyfikatory).</p>
-                <div class="char-grid">
-                    <div v-for="key in characteristicKeys" :key="key" class="char-cell">
-                        <label class="char-label">{{ key }}</label>
-                        <input
-                            type="number"
-                            min="0"
-                            max="999"
-                            class="char-input"
-                            :value="sheet.characteristics[key] ?? ''"
-                            @input="setChar(key, ($event.target as HTMLInputElement).value)"
-                            placeholder="—"
-                        />
+                <template v-for="group in characteristicGroups" :key="group.label">
+                    <p class="group-label">{{ group.label }}</p>
+                    <div class="char-grid">
+                        <div v-for="key in group.keys" :key="key" class="char-cell">
+                            <label class="char-label">{{ key }}</label>
+                            <input
+                                v-if="DERIVED_FROM[key]"
+                                type="text"
+                                class="char-input"
+                                :value="characteristicValue(sheet.characteristics, key) ?? '—'"
+                                :title="`Wyliczane z ${DERIVED_FROM[key]}`"
+                                readonly
+                                disabled
+                            />
+                            <input
+                                v-else
+                                type="number"
+                                min="0"
+                                max="999"
+                                class="char-input"
+                                :value="sheet.characteristics[key] ?? ''"
+                                @input="setChar(key, ($event.target as HTMLInputElement).value)"
+                                placeholder="—"
+                            />
+                        </div>
                     </div>
-                </div>
+                </template>
             </div>
 
             <!-- Broń -->
@@ -174,6 +187,7 @@
 import { ref, reactive, watch, computed, onMounted } from 'vue';
 import axios from 'axios';
 import { NpcSheet } from '@/types/Token';
+import { PRIMARY_KEYS, SECONDARY_KEYS, DERIVED_FROM, characteristicValue } from '../session/characteristics';
 
 interface WeaponOption { id: number; name: string; }
 interface ArmorOption  { id: number; name: string; category: string; }
@@ -195,7 +209,12 @@ const tabs = [
     { key: 'notes',           label: 'Notatki' },
 ] as const;
 
-const characteristicKeys = ['WW', 'US', 'K', 'Odp', 'Zr', 'Int', 'SW', 'Ogd', 'A', 'Żyw', 'Mag'];
+const characteristicGroups = [
+    { label: 'Cechy podstawowe', keys: PRIMARY_KEYS },
+    { label: 'Cechy drugorzędne', keys: SECONDARY_KEYS },
+];
+// Cechy wyliczane (S, Wt) nie trafiają na kartę
+const characteristicKeys = [...PRIMARY_KEYS, ...SECONDARY_KEYS].filter(k => !DERIVED_FROM[k]);
 
 // ---- Lists from DB ----
 const allWeapons = ref<WeaponOption[]>([]);
@@ -363,6 +382,8 @@ const removeTalent = (i: number) => sheet.talents.splice(i, 1);
 .tab-hint, .empty-hint { font-size: 0.78rem; color: #706f6c; margin-bottom: 0.75rem; }
 
 /* Characteristics */
+.group-label { font-size: 0.7rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1em; color: #8b5a2b; margin: 0.75rem 0 0.4rem; }
+.char-input:disabled { opacity: 0.6; cursor: default; }
 .char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 0.5rem; }
 .char-cell { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
 .char-label { font-size: 0.7rem; font-weight: bold; color: #c4a47c; text-transform: uppercase; }
